@@ -17,15 +17,15 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${geist.variable} h-full`}>
-      <body className="min-h-full bg-zinc-50 text-zinc-900 font-sans">
-        <header className="border-b border-zinc-200 bg-white">
+      <body className="min-h-full bg-base text-bright font-sans">
+        <header className="border-b border-line bg-[#212529]">
           <div className="mx-auto max-w-4xl flex items-center justify-between px-4 py-3">
-            <Link href="/" className="font-semibold text-lg tracking-tight">
+            <Link href="/" className="font-semibold text-lg tracking-tight text-bright hover:text-accent transition-colors">
               Novel Translator
             </Link>
             <Link
               href="/settings"
-              className="text-sm text-zinc-500 hover:text-zinc-800 transition-colors"
+              className="text-sm text-dim hover:text-bright transition-colors"
             >
               Settings
             </Link>

@@ -1,6 +1,3 @@
-// Novel detail page — Server Component.
-// Shows the chapter list for a novel. Fetches data directly from Prisma.
-
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,7 +5,6 @@ import { notFound } from "next/navigation";
 export default async function NovelPage({
   params,
 }: {
-  // In Next.js 15+, dynamic route params are wrapped in a Promise.
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
@@ -26,44 +22,42 @@ export default async function NovelPage({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div>
-        <Link href="/" className="text-sm text-zinc-400 hover:text-zinc-600">
+        <Link href="/" className="text-sm text-dim hover:text-bright transition-colors">
           ← Home
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold">{novel.name}</h1>
-        <p className="text-sm text-zinc-400 mt-1">
+        <h1 className="mt-2 text-2xl font-semibold text-bright">{novel.name}</h1>
+        <p className="text-sm text-dim mt-1">
           {novel.site} · {novel.sourceLanguage.toUpperCase()}
         </p>
       </div>
 
-      {/* Chapter list */}
       <section>
-        <h2 className="mb-3 text-xs font-semibold text-zinc-500 uppercase tracking-widest">
+        <h2 className="mb-3 text-xs font-semibold text-dim uppercase tracking-widest">
           Chapters ({novel.chapters.length})
         </h2>
 
         {novel.chapters.length === 0 ? (
-          <p className="text-sm text-zinc-400">No chapters yet.</p>
+          <p className="text-sm text-dim">No chapters yet.</p>
         ) : (
-          <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
+          <div className="divide-y divide-line rounded border border-line bg-card">
             {novel.chapters.map((chapter) => (
               <div
                 key={chapter.id}
-                className="flex items-center justify-between px-4 py-3"
+                className="flex items-center justify-between px-4 py-3 hover:bg-hover transition-colors"
               >
                 <div>
-                  <p className="text-sm font-medium">
+                  <p className="text-sm font-medium text-bright">
                     {chapter.title ?? `Chapter ${chapter.chapterId}`}
                   </p>
                   {chapter.translatedAt && (
-                    <p className="text-xs text-zinc-400 mt-0.5">
+                    <p className="text-xs text-dim mt-0.5">
                       {new Date(chapter.translatedAt).toLocaleDateString()}
                       {chapter.modelUsed && ` · ${chapter.modelUsed}`}
                     </p>
                   )}
                   {chapter.status === "error" && chapter.errorMessage && (
-                    <p className="text-xs text-red-500 mt-0.5">
+                    <p className="text-xs text-accent mt-0.5">
                       {chapter.errorMessage}
                     </p>
                   )}
@@ -74,7 +68,7 @@ export default async function NovelPage({
                   {chapter.status === "done" && (
                     <Link
                       href={`/novel/${novel.id}/chapter/${chapter.id}`}
-                      className="text-sm font-medium text-zinc-600 hover:text-zinc-900 transition-colors"
+                      className="text-sm font-medium text-dim hover:text-bright transition-colors"
                     >
                       Read →
                     </Link>
@@ -91,15 +85,13 @@ export default async function NovelPage({
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    done: "bg-green-100 text-green-700",
-    translating: "bg-yellow-100 text-yellow-700",
-    error: "bg-red-100 text-red-700",
-    pending: "bg-zinc-100 text-zinc-500",
+    done: "bg-[#1a3a1a] text-[#5aad5a] border border-[#2a5a2a]",
+    translating: "bg-[#3a2e00] text-gold border border-[#5a4a00]",
+    error: "bg-[#3a0a0a] text-accent border border-[#5a1a1a]",
+    pending: "bg-hover text-dim border border-line",
   };
   return (
-    <span
-      className={`rounded px-2 py-0.5 text-xs font-medium ${styles[status] ?? styles.pending}`}
-    >
+    <span className={`rounded px-2 py-0.5 text-xs font-medium ${styles[status] ?? styles.pending}`}>
       {status}
     </span>
   );

@@ -1,6 +1,4 @@
 "use client";
-// Settings page — Client Component.
-// Loads current settings from the API on mount, and saves them on form submit.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -28,11 +26,8 @@ const DEFAULTS: SettingsForm = {
 export default function SettingsPage() {
   const [form, setForm] = useState<SettingsForm>(DEFAULTS);
   const [loading, setLoading] = useState(true);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
-    "idle"
-  );
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
 
-  // Load current settings when the page mounts.
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
@@ -50,7 +45,7 @@ export default function SettingsPage() {
       });
   }, []);
 
-  async function handleSave(e: React.FormEvent) {
+  async function handleSave(e: { preventDefault(): void }) {
     e.preventDefault();
     setSaveState("saving");
     await fetch("/api/settings", {
@@ -62,28 +57,26 @@ export default function SettingsPage() {
     setTimeout(() => setSaveState("idle"), 2000);
   }
 
-  if (loading) {
-    return <p className="text-zinc-400 text-sm">Loading…</p>;
-  }
+  if (loading) return <p className="text-dim text-sm">Loading…</p>;
+
+  const inputClass =
+    "w-full rounded border border-line bg-hover px-3 py-2 text-sm text-bright placeholder-dim focus:outline-none focus:border-dim transition-colors";
 
   return (
     <div className="max-w-xl space-y-6">
       <div>
-        <Link href="/" className="text-sm text-zinc-400 hover:text-zinc-600">
+        <Link href="/" className="text-sm text-dim hover:text-bright transition-colors">
           ← Home
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold">Settings</h1>
+        <h1 className="mt-2 text-2xl font-semibold text-bright">Settings</h1>
       </div>
 
       <form onSubmit={handleSave} className="space-y-5">
-        {/* AI Provider */}
         <Field label="AI Provider">
           <select
             value={form.aiProvider}
-            onChange={(e) =>
-              setForm({ ...form, aiProvider: e.target.value })
-            }
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-zinc-400"
+            onChange={(e) => setForm({ ...form, aiProvider: e.target.value })}
+            className={inputClass}
           >
             <option value="deepseek">DeepSeek</option>
             <option value="openai">OpenAI</option>
@@ -91,18 +84,16 @@ export default function SettingsPage() {
           </select>
         </Field>
 
-        {/* Model */}
         <Field label="Model">
           <input
             type="text"
             value={form.aiModel}
             onChange={(e) => setForm({ ...form, aiModel: e.target.value })}
             placeholder="deepseek-chat"
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+            className={inputClass}
           />
         </Field>
 
-        {/* Temperature */}
         <Field label={`Temperature: ${form.temperature}`}>
           <input
             type="range"
@@ -113,54 +104,47 @@ export default function SettingsPage() {
             onChange={(e) =>
               setForm({ ...form, temperature: parseFloat(e.target.value) })
             }
-            className="w-full"
+            className="w-full accent-accent"
           />
-          <div className="flex justify-between text-xs text-zinc-400 mt-1">
+          <div className="flex justify-between text-xs text-dim mt-1">
             <span>0 (precise)</span>
             <span>1 (creative)</span>
           </div>
         </Field>
 
-        {/* DeepSeek API Key */}
         <Field label="DeepSeek API Key">
           <input
             type="password"
             value={form.deepseekKey}
-            onChange={(e) =>
-              setForm({ ...form, deepseekKey: e.target.value })
-            }
+            onChange={(e) => setForm({ ...form, deepseekKey: e.target.value })}
             placeholder="sk-…"
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-zinc-400"
+            className={`${inputClass} font-mono`}
           />
         </Field>
 
-        {/* OpenAI API Key */}
         <Field label="OpenAI API Key">
           <input
             type="password"
             value={form.openaiKey}
             onChange={(e) => setForm({ ...form, openaiKey: e.target.value })}
             placeholder="sk-…"
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-zinc-400"
+            className={`${inputClass} font-mono`}
           />
         </Field>
 
-        {/* System Prompt */}
         <Field label="System Prompt">
           <textarea
             value={form.systemPrompt}
-            onChange={(e) =>
-              setForm({ ...form, systemPrompt: e.target.value })
-            }
+            onChange={(e) => setForm({ ...form, systemPrompt: e.target.value })}
             rows={5}
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-zinc-400"
+            className={`${inputClass} resize-y`}
           />
         </Field>
 
         <button
           type="submit"
           disabled={saveState === "saving"}
-          className="rounded bg-zinc-900 px-5 py-2 text-sm text-white hover:bg-zinc-700 disabled:opacity-60 transition-colors"
+          className="rounded bg-accent px-5 py-2 text-sm text-white font-medium hover:bg-[#c02020] disabled:opacity-60 transition-colors"
         >
           {saveState === "saved"
             ? "Saved ✓"
@@ -173,16 +157,10 @@ export default function SettingsPage() {
   );
 }
 
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <label className="block text-sm font-medium text-zinc-700">{label}</label>
+      <label className="block text-sm font-medium text-bright">{label}</label>
       {children}
     </div>
   );

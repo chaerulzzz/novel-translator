@@ -1,23 +1,13 @@
 "use client";
-// URLInputForm — Client Component.
-// Handles the full flow: paste URL → extract text → check/create novel → translate → navigate to reader.
-//
-// State machine (step):
-//   idle      → user sees the URL input
-//   loading   → waiting for an API call (extract, translate, etc.)
-//   naming    → new novel detected, waiting for user to enter a name
-//   error     → something failed, user can retry
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-// The "step" type describes which screen to show.
 type Step =
   | { type: "idle" }
   | { type: "loading"; message: string }
   | {
       type: "naming";
-      // All the data we need once the user provides a name.
       seriesId: string;
       site: string;
       chapterId: string;
@@ -32,8 +22,7 @@ export default function URLInputForm() {
   const [novelName, setNovelName] = useState("");
   const [step, setStep] = useState<Step>({ type: "idle" });
 
-  // Step 1: User submits a URL. Extract text, then check if the novel already exists.
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: { preventDefault(): void }) {
     e.preventDefault();
     if (!url.trim()) return;
 
@@ -49,7 +38,6 @@ export default function URLInputForm() {
 
       const { text, seriesId, chapterId, site, sourceLanguage } = extractData;
 
-      // Check if we already have a novel for this site + seriesId.
       const novelsRes = await fetch("/api/novels");
       const novels: { id: string; site: string; seriesId: string }[] =
         await novelsRes.json();
@@ -58,10 +46,8 @@ export default function URLInputForm() {
       );
 
       if (existing) {
-        // Novel found — go straight to translate.
         await translateAndNavigate(existing.id, chapterId, text);
       } else {
-        // Novel not found — ask for a name before creating.
         setStep({ type: "naming", seriesId, site, chapterId, text, sourceLanguage });
       }
     } catch (err) {
@@ -72,13 +58,11 @@ export default function URLInputForm() {
     }
   }
 
-  // Step 2 (only for new novels): User provides a name → create novel → translate.
-  async function handleConfirmName(e: React.FormEvent) {
+  async function handleConfirmName(e: { preventDefault(): void }) {
     e.preventDefault();
     if (step.type !== "naming" || !novelName.trim()) return;
 
     const { seriesId, site, chapterId, text, sourceLanguage } = step;
-
     setStep({ type: "loading", message: "Creating novel…" });
 
     try {
@@ -99,7 +83,6 @@ export default function URLInputForm() {
     }
   }
 
-  // Core flow: given a novelId + chapterId + text, create the chapter (if needed) and translate it.
   async function translateAndNavigate(
     novelId: string,
     chapterId: string,
@@ -107,7 +90,6 @@ export default function URLInputForm() {
   ) {
     setStep({ type: "loading", message: "Saving chapter…" });
 
-    // Check if this chapter was already translated.
     const chaptersRes = await fetch(`/api/chapters?novelId=${novelId}`);
     const chapters: { id: string; chapterId: string; status: string }[] =
       await chaptersRes.json();
@@ -125,7 +107,6 @@ export default function URLInputForm() {
       chapter = created;
     }
 
-    // If already translated, skip to reader.
     if (chapter!.status === "done") {
       router.push(`/novel/${novelId}/chapter/${chapter!.id}`);
       return;
@@ -145,12 +126,10 @@ export default function URLInputForm() {
     router.push(`/novel/${novelId}/chapter/${chapter!.id}`);
   }
 
-  // ── Render ──────────────────────────────────────────────────────────────────
-
   if (step.type === "loading") {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white px-4 py-6 text-center">
-        <p className="text-sm text-zinc-500 animate-pulse">{step.message}</p>
+      <div className="rounded border border-line bg-card px-4 py-6 text-center">
+        <p className="text-sm text-dim animate-pulse">{step.message}</p>
       </div>
     );
   }
@@ -159,11 +138,11 @@ export default function URLInputForm() {
     return (
       <form
         onSubmit={handleConfirmName}
-        className="rounded-lg border border-zinc-200 bg-white p-5 space-y-4"
+        className="rounded border border-line bg-card p-5 space-y-4"
       >
-        <p className="text-sm text-zinc-600">
+        <p className="text-sm text-dim">
           New novel detected (
-          <span className="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded">
+          <span className="font-mono text-xs bg-hover px-1.5 py-0.5 rounded text-bright">
             {step.seriesId}
           </span>
           ). Give it a name:
@@ -173,21 +152,21 @@ export default function URLInputForm() {
           value={novelName}
           onChange={(e) => setNovelName(e.target.value)}
           placeholder="e.g. The Lady Wants to Rest"
-          className="w-full rounded border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+          className="w-full rounded border border-line bg-hover px-3 py-2 text-sm text-bright placeholder-dim focus:outline-none focus:border-dim transition-colors"
           autoFocus
         />
         <div className="flex gap-2">
           <button
             type="submit"
             disabled={!novelName.trim()}
-            className="rounded bg-zinc-900 px-4 py-2 text-sm text-white hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+            className="rounded bg-accent px-4 py-2 text-sm text-white font-medium hover:bg-[#c02020] disabled:opacity-40 transition-colors"
           >
             Translate
           </button>
           <button
             type="button"
             onClick={() => { setStep({ type: "idle" }); setNovelName(""); }}
-            className="rounded border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-50 transition-colors"
+            className="rounded border border-line px-4 py-2 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
           >
             Cancel
           </button>
@@ -196,11 +175,10 @@ export default function URLInputForm() {
     );
   }
 
-  // idle or error — show the URL input
   return (
     <div className="space-y-2">
       {step.type === "error" && (
-        <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
+        <p className="text-sm text-accent bg-[#59001030] border border-[#59001080] rounded px-3 py-2">
           {step.message}
         </p>
       )}
@@ -210,12 +188,12 @@ export default function URLInputForm() {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://ncode.syosetu.com/n5091lx/3/"
-          className="flex-1 rounded border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-400"
+          className="flex-1 rounded border border-line bg-card px-3 py-2 text-sm text-bright placeholder-dim focus:outline-none focus:border-dim transition-colors"
         />
         <button
           type="submit"
           disabled={!url.trim()}
-          className="rounded bg-zinc-900 px-4 py-2 text-sm text-white hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+          className="rounded bg-accent px-4 py-2 text-sm text-white font-medium hover:bg-[#c02020] disabled:opacity-40 transition-colors"
         >
           Translate
         </button>
