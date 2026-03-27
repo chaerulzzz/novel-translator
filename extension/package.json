@@ -1,0 +1,16 @@
+{
+  "name": "novel-translator-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "wxt": "^0.20.20"
+  }
+}

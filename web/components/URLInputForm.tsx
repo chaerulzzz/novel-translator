@@ -14,6 +14,15 @@ type Step =
       text: string;
       sourceLanguage: string;
     }
+  | {
+      // Waiting for extension to extract Kakao Page text
+      type: "waiting-extension";
+      site: string;
+      seriesId: string;
+      chapterId: string;
+      sourceLanguage: string;
+      novelId: string | null; // null = new novel (need naming step after)
+    }
   | { type: "error"; message: string };
 
 export default function URLInputForm() {
@@ -33,28 +42,136 @@ export default function URLInputForm() {
         `/api/extract?url=${encodeURIComponent(url)}`
       );
       const extractData = await extractRes.json();
+
+      // Kakao Page: needs the Chrome extension
+      if (!extractRes.ok && extractData.needsExtension) {
+        await handleKakaoExtension(url, extractData.site);
+        return;
+      }
+
       if (!extractRes.ok)
         throw new Error(extractData.error || "Failed to extract text");
 
       const { text, seriesId, chapterId, site, sourceLanguage } = extractData;
-
-      const novelsRes = await fetch("/api/novels");
-      const novels: { id: string; site: string; seriesId: string }[] =
-        await novelsRes.json();
-      const existing = novels.find(
-        (n) => n.site === site && n.seriesId === seriesId
-      );
-
-      if (existing) {
-        await translateAndNavigate(existing.id, chapterId, text);
-      } else {
-        setStep({ type: "naming", seriesId, site, chapterId, text, sourceLanguage });
-      }
+      await routeToNovel(seriesId, site, chapterId, text, sourceLanguage);
     } catch (err) {
       setStep({
         type: "error",
         message: err instanceof Error ? err.message : "Something went wrong",
       });
+    }
+  }
+
+  /**
+   * Kakao flow:
+   * 1. Parse the URL to get seriesId + chapterId.
+   * 2. Open the Kakao chapter in a new tab — the extension will extract and POST to /api/receive-text.
+   * 3. Poll /api/receive-text until text arrives (up to 30 s).
+   * 4. Once received, proceed with the normal novel → translate → navigate flow.
+   */
+  async function handleKakaoExtension(rawUrl: string, site: string) {
+    // Parse seriesId/chapterId client-side (mirrors the kakaopage adapter logic)
+    const match = rawUrl.match(/\/content\/(\d+)\/viewer\/(\d+)/);
+    if (!match) {
+      setStep({ type: "error", message: "Could not parse Kakao Page URL." });
+      return;
+    }
+    const seriesId = match[1];
+    const chapterId = match[2];
+    const sourceLanguage = "ko";
+
+    // Check if novel already exists
+    const novelsRes = await fetch("/api/novels");
+    const novels: { id: string; site: string; seriesId: string }[] =
+      await novelsRes.json();
+    const existing = novels.find(
+      (n) => n.site === site && n.seriesId === seriesId
+    );
+
+    // Open the Kakao Page tab — extension will run and POST the text
+    window.open(rawUrl, "_blank");
+
+    setStep({
+      type: "waiting-extension",
+      site,
+      seriesId,
+      chapterId,
+      sourceLanguage,
+      novelId: existing?.id ?? null,
+    });
+
+    // Poll for the text
+    const text = await pollForExtractedText(site, seriesId, chapterId, 30_000);
+
+    if (!text) {
+      setStep({
+        type: "error",
+        message:
+          "Extension did not send any text within 30 seconds. Make sure the Novel Translator extension is installed and the Kakao Page tab is open.",
+      });
+      return;
+    }
+
+    if (existing) {
+      await translateAndNavigate(existing.id, chapterId, text);
+    } else {
+      // Need a name — transition to naming step
+      setStep({
+        type: "naming",
+        seriesId,
+        site,
+        chapterId,
+        text,
+        sourceLanguage,
+      });
+    }
+  }
+
+  /**
+   * Polls GET /api/receive-text every second until text is ready or timeout.
+   */
+  async function pollForExtractedText(
+    site: string,
+    seriesId: string,
+    chapterId: string,
+    timeoutMs: number
+  ): Promise<string | null> {
+    const deadline = Date.now() + timeoutMs;
+
+    while (Date.now() < deadline) {
+      await sleep(1000);
+      try {
+        const res = await fetch(
+          `/api/receive-text?site=${site}&seriesId=${encodeURIComponent(seriesId)}&chapterId=${encodeURIComponent(chapterId)}`
+        );
+        const data = await res.json();
+        if (data.ready && data.text) return data.text as string;
+      } catch {
+        // ignore transient fetch errors during polling
+      }
+    }
+
+    return null;
+  }
+
+  async function routeToNovel(
+    seriesId: string,
+    site: string,
+    chapterId: string,
+    text: string,
+    sourceLanguage: string
+  ) {
+    const novelsRes = await fetch("/api/novels");
+    const novels: { id: string; site: string; seriesId: string }[] =
+      await novelsRes.json();
+    const existing = novels.find(
+      (n) => n.site === site && n.seriesId === seriesId
+    );
+
+    if (existing) {
+      await translateAndNavigate(existing.id, chapterId, text);
+    } else {
+      setStep({ type: "naming", seriesId, site, chapterId, text, sourceLanguage });
     }
   }
 
@@ -126,10 +243,35 @@ export default function URLInputForm() {
     router.push(`/novel/${novelId}/chapter/${chapter!.id}`);
   }
 
+  // ── Render ────────────────────────────────────────────────────────────────
+
   if (step.type === "loading") {
     return (
       <div className="rounded border border-line bg-card px-4 py-6 text-center">
         <p className="text-sm text-dim animate-pulse">{step.message}</p>
+      </div>
+    );
+  }
+
+  if (step.type === "waiting-extension") {
+    return (
+      <div className="rounded border border-line bg-card px-4 py-8 text-center space-y-3">
+        <p className="text-sm text-bright font-medium">
+          Waiting for the extension to extract chapter text…
+        </p>
+        <p className="text-xs text-dim">
+          A Kakao Page tab was opened. The Novel Translator extension will
+          automatically extract and send the text. This page will continue once
+          it receives it (up to 30 s).
+        </p>
+        <p className="text-xs text-dim animate-pulse">Polling…</p>
+        <button
+          type="button"
+          onClick={() => setStep({ type: "idle" })}
+          className="mt-2 rounded border border-line px-4 py-2 text-xs text-dim hover:text-bright hover:bg-hover transition-colors"
+        >
+          Cancel
+        </button>
       </div>
     );
   }
@@ -187,7 +329,7 @@ export default function URLInputForm() {
           type="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://ncode.syosetu.com/n5091lx/3/"
+          placeholder="https://ncode.syosetu.com/n5091lx/3/ or https://page.kakao.com/content/…"
           className="flex-1 rounded border border-line bg-card px-3 py-2 text-sm text-bright placeholder-dim focus:outline-none focus:border-dim transition-colors"
         />
         <button
@@ -200,4 +342,8 @@ export default function URLInputForm() {
       </form>
     </div>
   );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
