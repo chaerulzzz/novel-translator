@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+
+// CORS headers so the Chrome extension can POST from its chrome-extension:// origin
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+// Handle preflight requests
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
 
 // Simple in-memory store for pending extracted text keyed by seriesId+chapterId.
 // The web app polls this after opening the Kakao tab.
@@ -18,14 +29,6 @@ type PendingEntry = {
 
 // POST /api/receive-text — called by the Chrome extension after extracting text
 export async function POST(request: NextRequest) {
-  // Allow the extension (running on a different origin) to call this
-  const origin = request.headers.get("origin") ?? "";
-  const isExtension = origin.startsWith("chrome-extension://") || origin === "";
-
-  if (!isExtension) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
   try {
     const body = await request.json();
     const { text, seriesId, chapterId, site, sourceLanguage, url } = body;
@@ -33,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (!text || !seriesId || !chapterId || !site) {
       return NextResponse.json(
         { error: "Missing required fields: text, seriesId, chapterId, site" },
-        { status: 400 }
+        { status: 400, headers: CORS_HEADERS }
       );
     }
 
@@ -55,9 +58,12 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`[receive-text] Stored text for ${key} (${text.length} chars)`);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true }, { headers: CORS_HEADERS });
   } catch {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400, headers: CORS_HEADERS }
+    );
   }
 }
 
@@ -80,11 +86,11 @@ export async function GET(request: NextRequest) {
   const entry = pendingTexts.get(key);
 
   if (!entry) {
-    return NextResponse.json({ ready: false });
+    return NextResponse.json({ ready: false }, { headers: CORS_HEADERS });
   }
 
   // Remove it so it won't be consumed twice
   pendingTexts.delete(key);
 
-  return NextResponse.json({ ready: true, ...entry });
+  return NextResponse.json({ ready: true, ...entry }, { headers: CORS_HEADERS });
 }

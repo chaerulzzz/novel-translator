@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import DeleteChapterButton from "@/components/DeleteChapterButton";
 
 export default async function NovelPage({
   params,
@@ -73,6 +74,7 @@ export default async function NovelPage({
                       Read →
                     </Link>
                   )}
+                  <DeleteChapterButton chapterId={chapter.id} />
                 </div>
               </div>
             ))}

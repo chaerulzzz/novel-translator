@@ -16,8 +16,23 @@ export default async function ChapterPage({
 
   if (!chapter || chapter.novelId !== novelId) notFound();
 
+  // Fetch all chapter IDs for this novel ordered by chapterId (numeric string sort)
+  const allChapters = await prisma.chapter.findMany({
+    where: { novelId },
+    orderBy: [{ chapterNumber: "asc" }, { chapterId: "asc" }],
+    select: { id: true, chapterId: true, status: true },
+  });
+
+  const currentIndex = allChapters.findIndex((c) => c.id === chapterId);
+  const prevChapter = currentIndex > 0 ? allChapters[currentIndex - 1] : null;
+  const nextChapter =
+    currentIndex < allChapters.length - 1
+      ? allChapters[currentIndex + 1]
+      : null;
+
   return (
     <div className="max-w-2xl space-y-6">
+      {/* Header */}
       <div>
         <Link
           href={`/novel/${novelId}`}
@@ -37,12 +52,14 @@ export default async function ChapterPage({
         )}
       </div>
 
+      {/* Error state */}
       {chapter.status === "error" && (
         <div className="rounded border border-[#5a1a1a] bg-[#3a0a0a] px-4 py-3 text-sm text-accent">
           Translation failed: {chapter.errorMessage}
         </div>
       )}
 
+      {/* Chapter body */}
       {chapter.translatedText ? (
         <div className="space-y-4">
           {chapter.translatedText.split("\n").map((paragraph, i) =>
@@ -56,6 +73,40 @@ export default async function ChapterPage({
       ) : (
         <p className="text-dim">No translated text available.</p>
       )}
+
+      {/* Prev / Next navigation */}
+      <div className="flex items-center justify-between border-t border-line pt-6 pb-2">
+        <div>
+          {prevChapter && prevChapter.status === "done" ? (
+            <Link
+              href={`/novel/${novelId}/chapter/${prevChapter.id}`}
+              className="text-sm text-dim hover:text-bright transition-colors"
+            >
+              ← Chapter {prevChapter.chapterId}
+            </Link>
+          ) : (
+            <span className="text-sm text-dim opacity-30">← Previous</span>
+          )}
+        </div>
+        <Link
+          href={`/novel/${novelId}`}
+          className="text-xs text-dim hover:text-bright transition-colors"
+        >
+          Chapter list
+        </Link>
+        <div>
+          {nextChapter && nextChapter.status === "done" ? (
+            <Link
+              href={`/novel/${novelId}/chapter/${nextChapter.id}`}
+              className="text-sm text-dim hover:text-bright transition-colors"
+            >
+              Chapter {nextChapter.chapterId} →
+            </Link>
+          ) : (
+            <span className="text-sm text-dim opacity-30">Next →</span>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

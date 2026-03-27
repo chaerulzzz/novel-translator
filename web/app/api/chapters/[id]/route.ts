@@ -58,3 +58,17 @@ export async function PUT(request: NextRequest, { params }: Params) {
     );
   }
 }
+
+// DELETE /api/chapters/[id] — delete a chapter
+export async function DELETE(_request: NextRequest, { params }: Params) {
+  try {
+    const { id } = await params;
+    await prisma.chapter.delete({ where: { id } });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to delete chapter" },
+      { status: 500 }
+    );
+  }
+}
