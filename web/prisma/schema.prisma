@@ -1,0 +1,70 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Novel {
+  id             String          @id @default(cuid())
+  name           String
+  site           String          // "kakaopage" | "syosetu"
+  seriesId       String
+  sourceLanguage String          // "ko" | "ja" | "zh"
+  coverImage     String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  chapters       Chapter[]
+  glossary       GlossaryEntry[]
+
+  @@unique([site, seriesId])
+}
+
+model Chapter {
+  id             String    @id @default(cuid())
+  novelId        String
+  novel          Novel     @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  chapterId      String    // productId (Kakao) or chapter number (Syosetu)
+  chapterNumber  Int?
+  title          String?
+  originalText   String    // Full Korean/Japanese text
+  translatedText String?   // Full English translation
+  modelUsed      String?   // "deepseek-chat", "claude-sonnet-4-6", etc.
+  temperature    Float     @default(0.7)
+  status         String    @default("pending") // pending | translating | done | error
+  errorMessage   String?
+  translatedAt   DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([novelId, chapterId])
+}
+
+model GlossaryEntry {
+  id           String   @id @default(cuid())
+  novelId      String
+  novel        Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  original     String   // "아넬리"
+  translated   String   // "Anely"
+  type         String   @default("character") // character | place | term | title | other
+  isConfirmed  Boolean  @default(false)
+  autoDetected Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@unique([novelId, original])
+}
+
+model Settings {
+  id           String  @id @default("default")
+  aiProvider   String  @default("deepseek")    // deepseek | anthropic | openai
+  aiModel      String  @default("deepseek-chat")
+  temperature  Float   @default(0.7)
+  deepseekKey  String?
+  anthropicKey String?
+  openaiKey    String?
+  systemPrompt String  @default("You are a professional novel translator. Translate the following web novel text to natural, fluent English. Maintain the original tone, emotions, and narrative style. Use the provided glossary for consistent character/term names. Write as if this were originally written in English — avoid stiff or literal translations.")
+}

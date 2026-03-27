@@ -1,0 +1,46 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Dependencies
+web/node_modules/
+extension/node_modules/
+
+# Next.js build output
+web/.next/
+web/out/
+web/build/
+
+# Prisma generated client (regenerate with `npx prisma generate`)
+web/app/generated/
+
+# Database file (local SQLite — contains personal data)
+web/prisma/dev.db
+web/prisma/dev.db-journal
+web/dev.db
+web/dev.db-journal
+
+# Environment variables (contain API keys — never commit)
+web/.env
+web/.env.local
+web/.env*.local
+extension/.env
+
+# Prisma config caches
+web/.prisma/
+
+# TypeScript
+web/*.tsbuildinfo
+web/next-env.d.ts
+
+# WXT extension build output
+extension/.output/
+extension/.wxt/
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editor
+.vscode/settings.json
