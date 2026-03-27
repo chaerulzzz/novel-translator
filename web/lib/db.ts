@@ -3,7 +3,8 @@ import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import path from "path";
 
 // Resolve the database file path relative to the web/ directory (process.cwd() when Next.js runs).
-const dbPath = path.resolve(process.cwd(), "prisma/dev.db");
+// The DB lives at web/dev.db — this matches DATABASE_URL="file:./dev.db" in .env.
+const dbPath = path.resolve(process.cwd(), "dev.db");
 
 function createPrismaClient() {
   const adapter = new PrismaBetterSqlite3({ url: dbPath });
