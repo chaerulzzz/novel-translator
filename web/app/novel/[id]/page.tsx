@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DeleteChapterButton from "@/components/DeleteChapterButton";
+import { GlossaryEditor } from "@/components/GlossaryEditor";
 
 export default async function NovelPage({
   params,
@@ -81,6 +82,8 @@ export default async function NovelPage({
           </div>
         )}
       </section>
+
+      <GlossaryEditor novelId={novel.id} />
     </div>
   );
 }

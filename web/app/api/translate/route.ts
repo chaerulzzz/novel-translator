@@ -78,9 +78,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Load confirmed glossary entries for this novel.
+  // Load only confirmed glossary entries — unconfirmed AI suggestions should not
+  // be re-injected as instructions until the user reviews them.
   const glossaryEntries = await prisma.glossaryEntry.findMany({
-    where: { novelId: chapter.novelId },
+    where: { novelId: chapter.novelId, isConfirmed: true },
     select: { original: true, translated: true, type: true },
   });
 
