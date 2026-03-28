@@ -7,6 +7,7 @@ export interface TranslationConfig {
   provider: "deepseek" | "anthropic" | "openai";
   model: string;
   apiKey: string;
+  authToken?: string; // Anthropic-only: Bearer token from Claude Code session
   temperature: number;
   systemPrompt: string;
 }
@@ -63,10 +64,13 @@ async function callAnthropic(
   userMessage: string,
   config: TranslationConfig
 ): Promise<string> {
-  const client = new Anthropic({ apiKey: config.apiKey });
+  const client = config.authToken
+    ? new Anthropic({ authToken: config.authToken })
+    : new Anthropic({ apiKey: config.apiKey });
   const response = await client.messages.create({
     model: config.model,
-    max_tokens: 8096,
+    max_tokens: 8192,
+    temperature: config.temperature,
     system: config.systemPrompt,
     messages: [{ role: "user", content: userMessage }],
   });

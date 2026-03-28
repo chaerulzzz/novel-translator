@@ -15,6 +15,7 @@ type SettingsForm = {
 
 type EnvKeys = {
   anthropicKey: boolean;
+  anthropicAuthToken: boolean;
   deepseekKey: boolean;
   openaiKey: boolean;
 };
@@ -33,7 +34,7 @@ export default function SettingsPage() {
   const [form, setForm] = useState<SettingsForm>(DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
-  const [envKeys, setEnvKeys] = useState<EnvKeys>({ anthropicKey: false, deepseekKey: false, openaiKey: false });
+  const [envKeys, setEnvKeys] = useState<EnvKeys>({ anthropicKey: false, anthropicAuthToken: false, deepseekKey: false, openaiKey: false });
 
   useEffect(() => {
     Promise.all([
@@ -121,12 +122,18 @@ export default function SettingsPage() {
           </div>
         </Field>
 
-        <Field label="Anthropic API Key" envFound={envKeys.anthropicKey}>
+        <Field label="Anthropic API Key" envFound={envKeys.anthropicKey || envKeys.anthropicAuthToken}>
           <input
             type="password"
             value={form.anthropicKey}
             onChange={(e) => setForm({ ...form, anthropicKey: e.target.value })}
-            placeholder={envKeys.anthropicKey ? "Using ANTHROPIC_API_KEY from environment" : "sk-ant-…"}
+            placeholder={
+              envKeys.anthropicAuthToken
+                ? "Using Claude Code session token from environment"
+                : envKeys.anthropicKey
+                  ? "Using ANTHROPIC_API_KEY from environment"
+                  : "sk-ant-…"
+            }
             className={`${inputClass} font-mono`}
           />
         </Field>
@@ -182,7 +189,7 @@ function Field({ label, children, envFound }: { label: string; children: React.R
       <div className="flex items-center gap-2">
         <label className="block text-sm font-medium text-bright">{label}</label>
         {envFound && (
-          <span className="text-xs text-green-500">✓ set in environment</span>
+          <span className="text-xs text-green-500 font-medium">✓ set in environment</span>
         )}
       </div>
       {children}
