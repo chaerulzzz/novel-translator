@@ -13,6 +13,7 @@ type Step =
       chapterId: string;
       text: string;
       sourceLanguage: string;
+      title: string | null;
     }
   | {
       // Waiting for extension to extract Kakao Page text
@@ -101,19 +102,21 @@ export default function URLInputForm() {
     });
 
     // Poll for the text
-    const text = await pollForExtractedText(site, seriesId, chapterId, 30_000);
+    const result = await pollForExtractedText(site, seriesId, chapterId, 90_000);
 
-    if (!text) {
+    if (!result) {
       setStep({
         type: "error",
         message:
-          "Extension did not send any text within 30 seconds. Make sure the Novel Translator extension is installed and the Kakao Page tab is open.",
+          "Extension did not send any text within 90 seconds. Make sure the Novel Translator extension is installed and the Kakao Page tab is open.",
       });
       return;
     }
 
+    const { text, title } = result;
+
     if (existing) {
-      await translateAndNavigate(existing.id, chapterId, text);
+      await translateAndNavigate(existing.id, chapterId, text, title);
     } else {
       // Need a name — transition to naming step
       setStep({
@@ -123,6 +126,7 @@ export default function URLInputForm() {
         chapterId,
         text,
         sourceLanguage,
+        title,
       });
     }
   }
@@ -135,7 +139,7 @@ export default function URLInputForm() {
     seriesId: string,
     chapterId: string,
     timeoutMs: number
-  ): Promise<string | null> {
+  ): Promise<{ text: string; title: string | null } | null> {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
@@ -145,7 +149,7 @@ export default function URLInputForm() {
           `/api/receive-text?site=${site}&seriesId=${encodeURIComponent(seriesId)}&chapterId=${encodeURIComponent(chapterId)}`
         );
         const data = await res.json();
-        if (data.ready && data.text) return data.text as string;
+        if (data.ready && data.text) return { text: data.text as string, title: data.title ?? null };
       } catch {
         // ignore transient fetch errors during polling
       }
@@ -169,9 +173,9 @@ export default function URLInputForm() {
     );
 
     if (existing) {
-      await translateAndNavigate(existing.id, chapterId, text);
+      await translateAndNavigate(existing.id, chapterId, text, null);
     } else {
-      setStep({ type: "naming", seriesId, site, chapterId, text, sourceLanguage });
+      setStep({ type: "naming", seriesId, site, chapterId, text, sourceLanguage, title: null });
     }
   }
 
@@ -179,7 +183,7 @@ export default function URLInputForm() {
     e.preventDefault();
     if (step.type !== "naming" || !novelName.trim()) return;
 
-    const { seriesId, site, chapterId, text, sourceLanguage } = step;
+    const { seriesId, site, chapterId, text, sourceLanguage, title } = step;
     setStep({ type: "loading", message: "Creating novel…" });
 
     try {
@@ -191,7 +195,7 @@ export default function URLInputForm() {
       const novel = await novelRes.json();
       if (!novelRes.ok) throw new Error(novel.error || "Failed to create novel");
 
-      await translateAndNavigate(novel.id, chapterId, text);
+      await translateAndNavigate(novel.id, chapterId, text, title);
     } catch (err) {
       setStep({
         type: "error",
@@ -203,7 +207,8 @@ export default function URLInputForm() {
   async function translateAndNavigate(
     novelId: string,
     chapterId: string,
-    text: string
+    text: string,
+    title: string | null
   ) {
     setStep({ type: "loading", message: "Saving chapter…" });
 
@@ -213,10 +218,13 @@ export default function URLInputForm() {
     let chapter = chapters.find((c) => c.chapterId === chapterId);
 
     if (!chapter) {
+      // Parse chapter number from title like "121화" → 121
+      const chapterNumber = title ? (parseInt(title.match(/\d+/)?.[0] ?? "", 10) || null) : null;
+
       const createRes = await fetch("/api/chapters", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ novelId, chapterId, originalText: text }),
+        body: JSON.stringify({ novelId, chapterId, originalText: text, title, chapterNumber }),
       });
       const created = await createRes.json();
       if (!createRes.ok)
@@ -260,9 +268,9 @@ export default function URLInputForm() {
           Waiting for the extension to extract chapter text…
         </p>
         <p className="text-xs text-dim">
-          A Kakao Page tab was opened. The Novel Translator extension will
-          automatically extract and send the text. This page will continue once
-          it receives it (up to 30 s).
+          A Kakao Page tab was opened. Flip past the cover page to the first
+          text page — the extension will extract and send the text automatically.
+          This page will continue once it receives it (up to 90 s).
         </p>
         <p className="text-xs text-dim animate-pulse">Polling…</p>
         <button

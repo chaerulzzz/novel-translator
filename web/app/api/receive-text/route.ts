@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// CORS headers so the Chrome extension can POST from its chrome-extension:// origin
+// CORS + Private Network Access headers.
+// Chrome 104+ blocks requests from public sites (page.kakao.com) to private
+// addresses (localhost) unless the server explicitly allows it via PNA header.
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Access-Control-Request-Private-Network",
+  "Access-Control-Allow-Private-Network": "true",
 };
 
 // Handle preflight requests
@@ -19,6 +22,7 @@ const pendingTexts = new Map<string, PendingEntry>();
 
 type PendingEntry = {
   text: string;
+  title: string | null;
   seriesId: string;
   chapterId: string;
   site: string;
@@ -31,7 +35,7 @@ type PendingEntry = {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { text, seriesId, chapterId, site, sourceLanguage, url } = body;
+    const { text, title, seriesId, chapterId, site, sourceLanguage, url } = body;
 
     if (!text || !seriesId || !chapterId || !site) {
       return NextResponse.json(
@@ -43,6 +47,7 @@ export async function POST(request: NextRequest) {
     const key = `${site}:${seriesId}:${chapterId}`;
     pendingTexts.set(key, {
       text,
+      title: title ?? null,
       seriesId,
       chapterId,
       site,

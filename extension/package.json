@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "wxt": "^0.20.20"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.38"
   }
 }
