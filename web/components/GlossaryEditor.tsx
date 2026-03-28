@@ -129,7 +129,7 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
       )}
 
       {showAdd && (
-        <form onSubmit={handleAdd} className="flex items-end gap-2 rounded border border-line bg-card p-3">
+        <form onSubmit={handleAdd} className="flex flex-col gap-2 rounded border border-line bg-card p-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1">
             <label className="block text-xs text-dim">Original</label>
             <input
@@ -175,7 +175,7 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
       ) : (
         <div className="rounded border border-line divide-y divide-line">
           {entries.map((entry) => (
-            <div key={entry.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+            <div key={entry.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm sm:gap-3">
               {editing?.id === entry.id ? (
                 <>
                   <span className="text-dim font-mono text-xs min-w-[120px]">{entry.original}</span>

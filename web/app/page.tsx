@@ -26,7 +26,7 @@ export default async function HomePage() {
             No novels yet. Paste a chapter URL above to get started.
           </p>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
             {novels.map((novel) => (
               <Link
                 key={novel.id}

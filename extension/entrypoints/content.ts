@@ -16,12 +16,14 @@ export default defineContentScript({
     const seriesId = match[1];
     const chapterId = match[2];
 
-    console.log("[NovelTranslator] Waiting for chapter text… (flip past the cover page if needed)");
+    console.log("[NovelTranslator] Waiting for chapter text…");
 
-    // Wait for p.txt elements to appear. Kakao renders text lazily —
-    // the cover page comes first, and text only enters the DOM when
-    // the user navigates to the first text page.
-    // We use a MutationObserver so we react the instant text appears.
+    // Wait for the viewer to load, then auto-flip past the cover page.
+    // Kakao renders text lazily — the cover comes first, and p.txt
+    // elements only appear after navigating to the first text page.
+    await waitForViewer(10_000);
+    autoFlipCover();
+
     const text = await waitForText(60_000);
 
     if (!text) {
@@ -66,6 +68,61 @@ export default defineContentScript({
 });
 
 /**
+ * Waits for the Kakao viewer shadow DOM to appear (cover page loads).
+ * We need the viewer to be ready before we can simulate a flip.
+ */
+function waitForViewer(timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const deadline = Date.now() + timeoutMs;
+    const interval = setInterval(() => {
+      // Look for any shadow root with Kakao reader content (h3 title = cover loaded)
+      const sr = getShadowRoot();
+      if (sr) {
+        clearInterval(interval);
+        resolve();
+        return;
+      }
+      if (Date.now() >= deadline) {
+        clearInterval(interval);
+        resolve(); // Continue anyway — autoFlip will just be a no-op
+      }
+    }, 500);
+  });
+}
+
+/**
+ * Simulates flipping past the cover page by dispatching keyboard and
+ * click events. Kakao's viewer responds to ArrowLeft (previous-style
+ * readers scroll right-to-left) and clicks on the viewer area.
+ * We try multiple approaches to maximize compatibility.
+ */
+function autoFlipCover(): void {
+  console.log("[NovelTranslator] Auto-flipping past cover page…");
+
+  // Approach 1: Simulate ArrowLeft key press (Kakao's reader uses left = next page)
+  for (const key of ["ArrowLeft", "ArrowRight"]) {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+  }
+
+  // Approach 2: Click on the viewer area (left side for next page in Kakao's RTL reader)
+  const sr = getShadowRoot();
+  if (sr) {
+    const container = sr.querySelector("div") as HTMLElement | null;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const clickX = rect.left + rect.width * 0.25; // Left quarter
+      const clickY = rect.top + rect.height * 0.5;  // Center vertically
+      container.dispatchEvent(new MouseEvent("click", {
+        bubbles: true,
+        clientX: clickX,
+        clientY: clickY,
+      }));
+    }
+  }
+}
+
+/**
  * Waits for p.txt elements to appear in the Kakao Shadow DOM.
  *
  * Kakao Page chapter structure:
@@ -91,13 +148,19 @@ function waitForText(timeoutMs: number): Promise<string | null> {
 
     // Poll every second. extractText() searches all shadow roots each call,
     // so it works regardless of which shadow root appears first or when.
+    // Retry auto-flip every 5 seconds in case the first attempt didn't work.
     const deadline = Date.now() + timeoutMs;
+    let pollCount = 0;
     const interval = setInterval(() => {
       const text = extractText();
       if (text) {
         clearInterval(interval);
         resolve(text);
         return;
+      }
+      pollCount++;
+      if (pollCount % 5 === 0) {
+        autoFlipCover(); // Retry flip every 5 seconds
       }
       if (Date.now() >= deadline) {
         clearInterval(interval);

@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import RetranslateButton from "@/components/RetranslateButton";
+import FetchNextChapterButton from "@/components/FetchNextChapterButton";
+import ChapterBody from "@/components/ChapterBody";
 
 export default async function ChapterPage({
   params,
@@ -20,7 +23,7 @@ export default async function ChapterPage({
   const allChapters = await prisma.chapter.findMany({
     where: { novelId },
     orderBy: [{ chapterNumber: "asc" }, { chapterId: "asc" }],
-    select: { id: true, chapterId: true, status: true },
+    select: { id: true, chapterId: true, title: true, status: true },
   });
 
   const currentIndex = allChapters.findIndex((c) => c.id === chapterId);
@@ -31,7 +34,7 @@ export default async function ChapterPage({
       : null;
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
       <div>
         <Link
@@ -43,13 +46,16 @@ export default async function ChapterPage({
         <h1 className="mt-2 text-xl font-semibold text-bright">
           {chapter.title ?? `Chapter ${chapter.chapterId}`}
         </h1>
-        {chapter.modelUsed && (
-          <p className="text-xs text-dim mt-1">
-            Translated by {chapter.modelUsed}
-            {chapter.translatedAt &&
-              ` · ${new Date(chapter.translatedAt).toLocaleDateString()}`}
-          </p>
-        )}
+        <div className="flex items-center gap-3 mt-2">
+          {chapter.modelUsed && (
+            <p className="text-xs text-dim">
+              Translated by {chapter.modelUsed}
+              {chapter.translatedAt &&
+                ` · ${new Date(chapter.translatedAt).toLocaleDateString()}`}
+            </p>
+          )}
+          <RetranslateButton chapterId={chapterId} />
+        </div>
       </div>
 
       {/* Error state */}
@@ -61,18 +67,20 @@ export default async function ChapterPage({
 
       {/* Chapter body */}
       {chapter.translatedText ? (
-        <div className="space-y-4">
-          {chapter.translatedText.split("\n").map((paragraph, i) =>
-            paragraph.trim() ? (
-              <p key={i} className="text-bright leading-8 text-[15px]">
-                {paragraph}
-              </p>
-            ) : null
-          )}
-        </div>
+        <ChapterBody translatedText={chapter.translatedText} />
       ) : (
         <p className="text-dim">No translated text available.</p>
       )}
+
+      {/* Fetch next chapter */}
+      <div className="flex justify-center">
+        <FetchNextChapterButton
+          novelId={novelId}
+          site={chapter.novel.site}
+          seriesId={chapter.novel.seriesId}
+          currentChapterId={chapter.chapterId}
+        />
+      </div>
 
       {/* Prev / Next navigation */}
       <div className="flex items-center justify-between border-t border-line pt-6 pb-2">
@@ -82,7 +90,7 @@ export default async function ChapterPage({
               href={`/novel/${novelId}/chapter/${prevChapter.id}`}
               className="text-sm text-dim hover:text-bright transition-colors"
             >
-              ← Chapter {prevChapter.chapterId}
+              ← {prevChapter.title ?? `Chapter ${prevChapter.chapterId}`}
             </Link>
           ) : (
             <span className="text-sm text-dim opacity-30">← Previous</span>
@@ -100,7 +108,7 @@ export default async function ChapterPage({
               href={`/novel/${novelId}/chapter/${nextChapter.id}`}
               className="text-sm text-dim hover:text-bright transition-colors"
             >
-              Chapter {nextChapter.chapterId} →
+              {nextChapter.title ?? `Chapter ${nextChapter.chapterId}`} →
             </Link>
           ) : (
             <span className="text-sm text-dim opacity-30">Next →</span>

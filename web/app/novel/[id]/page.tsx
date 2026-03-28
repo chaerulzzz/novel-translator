@@ -2,6 +2,9 @@ import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DeleteChapterButton from "@/components/DeleteChapterButton";
+import DeleteNovelButton from "@/components/DeleteNovelButton";
+import RetranslateButton from "@/components/RetranslateButton";
+import RetranslateAllButton from "@/components/RetranslateAllButton";
 import { GlossaryEditor } from "@/components/GlossaryEditor";
 
 export default async function NovelPage({
@@ -28,16 +31,32 @@ export default async function NovelPage({
         <Link href="/" className="text-sm text-dim hover:text-bright transition-colors">
           ← Home
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold text-bright">{novel.name}</h1>
-        <p className="text-sm text-dim mt-1">
-          {novel.site} · {novel.sourceLanguage.toUpperCase()}
-        </p>
+        <div className="mt-2 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold text-bright">{novel.name}</h1>
+            <p className="text-sm text-dim mt-1">
+              {novel.site} · {novel.sourceLanguage.toUpperCase()}
+            </p>
+          </div>
+          <DeleteNovelButton novelId={novel.id} />
+        </div>
       </div>
 
       <section>
-        <h2 className="mb-3 text-xs font-semibold text-dim uppercase tracking-widest">
-          Chapters ({novel.chapters.length})
-        </h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-xs font-semibold text-dim uppercase tracking-widest">
+            Chapters ({novel.chapters.length})
+          </h2>
+          <RetranslateAllButton
+            chapters={novel.chapters.map((c) => ({
+              id: c.id,
+              chapterId: c.chapterId,
+              title: c.title,
+              status: c.status,
+              translatedAt: c.translatedAt?.toISOString() ?? null,
+            }))}
+          />
+        </div>
 
         {novel.chapters.length === 0 ? (
           <p className="text-sm text-dim">No chapters yet.</p>
@@ -46,7 +65,7 @@ export default async function NovelPage({
             {novel.chapters.map((chapter) => (
               <div
                 key={chapter.id}
-                className="flex items-center justify-between px-4 py-3 hover:bg-hover transition-colors"
+                className="flex flex-col gap-2 px-4 py-3 hover:bg-hover transition-colors sm:flex-row sm:items-center sm:justify-between"
               >
                 <div>
                   <p className="text-sm font-medium text-bright">
@@ -74,6 +93,9 @@ export default async function NovelPage({
                     >
                       Read →
                     </Link>
+                  )}
+                  {(chapter.status === "error" || chapter.status === "pending") && (
+                    <RetranslateButton chapterId={chapter.id} />
                   )}
                   <DeleteChapterButton chapterId={chapter.id} />
                 </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { normalizeKoreanTitle } from "@/lib/translate-title";
 
 // GET /api/chapters?novelId=... — list chapters for a novel
 export async function GET(request: NextRequest) {
@@ -55,8 +56,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Normalize Korean chapter titles (e.g. "167화" → "Chapter 167")
+    const normalizedTitle = await normalizeKoreanTitle(title);
+
     const chapter = await prisma.chapter.create({
-      data: { novelId, chapterId, originalText, chapterNumber, title },
+      data: { novelId, chapterId, originalText, chapterNumber, title: normalizedTitle },
     });
     return NextResponse.json(chapter, { status: 201 });
   } catch (error: unknown) {

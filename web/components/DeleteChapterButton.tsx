@@ -10,8 +10,13 @@ export default function DeleteChapterButton({ chapterId }: { chapterId: string }
 
   async function handleDelete() {
     setDeleting(true);
-    await fetch(`/api/chapters/${chapterId}`, { method: "DELETE" });
-    router.refresh();
+    try {
+      await fetch(`/api/chapters/${chapterId}`, { method: "DELETE" });
+      router.refresh();
+    } catch {
+      setDeleting(false);
+      setConfirming(false);
+    }
   }
 
   if (deleting) {
