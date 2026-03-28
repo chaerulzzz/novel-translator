@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db";
 import Link from "next/link";
 import URLInputForm from "@/components/URLInputForm";
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const novels = await prisma.novel.findMany({
     orderBy: { updatedAt: "desc" },
