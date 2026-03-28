@@ -13,6 +13,12 @@ type SettingsForm = {
   systemPrompt: string;
 };
 
+type EnvKeys = {
+  anthropicKey: boolean;
+  deepseekKey: boolean;
+  openaiKey: boolean;
+};
+
 const DEFAULTS: SettingsForm = {
   aiProvider: "deepseek",
   aiModel: "deepseek-chat",
@@ -27,22 +33,25 @@ export default function SettingsPage() {
   const [form, setForm] = useState<SettingsForm>(DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [envKeys, setEnvKeys] = useState<EnvKeys>({ anthropicKey: false, deepseekKey: false, openaiKey: false });
 
   useEffect(() => {
-    fetch("/api/settings")
-      .then((r) => r.json())
-      .then((data) => {
-        setForm({
-          aiProvider: data.aiProvider ?? DEFAULTS.aiProvider,
-          aiModel: data.aiModel ?? DEFAULTS.aiModel,
-          temperature: data.temperature ?? DEFAULTS.temperature,
-          deepseekKey: data.deepseekKey ?? "",
-          anthropicKey: data.anthropicKey ?? "",
-          openaiKey: data.openaiKey ?? "",
-          systemPrompt: data.systemPrompt ?? "",
-        });
-        setLoading(false);
+    Promise.all([
+      fetch("/api/settings").then((r) => r.json()),
+      fetch("/api/settings/env-keys").then((r) => r.json()),
+    ]).then(([data, keys]) => {
+      setForm({
+        aiProvider: data.aiProvider ?? DEFAULTS.aiProvider,
+        aiModel: data.aiModel ?? DEFAULTS.aiModel,
+        temperature: data.temperature ?? DEFAULTS.temperature,
+        deepseekKey: data.deepseekKey ?? "",
+        anthropicKey: data.anthropicKey ?? "",
+        openaiKey: data.openaiKey ?? "",
+        systemPrompt: data.systemPrompt ?? "",
       });
+      setEnvKeys(keys);
+      setLoading(false);
+    });
   }, []);
 
   async function handleSave(e: { preventDefault(): void }) {
@@ -80,7 +89,7 @@ export default function SettingsPage() {
           >
             <option value="deepseek">DeepSeek</option>
             <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic (Phase 7 — not yet supported)</option>
+            <option value="anthropic">Anthropic</option>
           </select>
         </Field>
 
@@ -112,22 +121,32 @@ export default function SettingsPage() {
           </div>
         </Field>
 
-        <Field label="DeepSeek API Key">
+        <Field label="Anthropic API Key" envFound={envKeys.anthropicKey}>
           <input
             type="password"
-            value={form.deepseekKey}
-            onChange={(e) => setForm({ ...form, deepseekKey: e.target.value })}
-            placeholder="sk-…"
+            value={form.anthropicKey}
+            onChange={(e) => setForm({ ...form, anthropicKey: e.target.value })}
+            placeholder={envKeys.anthropicKey ? "Using ANTHROPIC_API_KEY from environment" : "sk-ant-…"}
             className={`${inputClass} font-mono`}
           />
         </Field>
 
-        <Field label="OpenAI API Key">
+        <Field label="DeepSeek API Key" envFound={envKeys.deepseekKey}>
+          <input
+            type="password"
+            value={form.deepseekKey}
+            onChange={(e) => setForm({ ...form, deepseekKey: e.target.value })}
+            placeholder={envKeys.deepseekKey ? "Using DEEPSEEK_API_KEY from environment" : "sk-…"}
+            className={`${inputClass} font-mono`}
+          />
+        </Field>
+
+        <Field label="OpenAI API Key" envFound={envKeys.openaiKey}>
           <input
             type="password"
             value={form.openaiKey}
             onChange={(e) => setForm({ ...form, openaiKey: e.target.value })}
-            placeholder="sk-…"
+            placeholder={envKeys.openaiKey ? "Using OPENAI_API_KEY from environment" : "sk-…"}
             className={`${inputClass} font-mono`}
           />
         </Field>
@@ -157,10 +176,15 @@ export default function SettingsPage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children, envFound }: { label: string; children: React.ReactNode; envFound?: boolean }) {
   return (
     <div className="space-y-1">
-      <label className="block text-sm font-medium text-bright">{label}</label>
+      <div className="flex items-center gap-2">
+        <label className="block text-sm font-medium text-bright">{label}</label>
+        {envFound && (
+          <span className="text-xs text-green-500">✓ set in environment</span>
+        )}
+      </div>
       {children}
     </div>
   );

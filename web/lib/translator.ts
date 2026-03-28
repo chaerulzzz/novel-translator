@@ -1,6 +1,7 @@
 // Multi-model translation abstraction.
-// Currently supports DeepSeek and OpenAI (same API format).
-// Anthropic uses a different format and will be added in Phase 7.
+// Supports DeepSeek and OpenAI (same API format) and Anthropic (native SDK).
+
+import Anthropic from "@anthropic-ai/sdk";
 
 export interface TranslationConfig {
   provider: "deepseek" | "anthropic" | "openai";
@@ -55,6 +56,25 @@ function buildUserMessage(
   parts.push(`Translate the following ${langName} text to English:\n\n${text}`);
 
   return parts.join("\n\n");
+}
+
+// Call Anthropic API using the official SDK (different format from OpenAI).
+async function callAnthropic(
+  userMessage: string,
+  config: TranslationConfig
+): Promise<string> {
+  const client = new Anthropic({ apiKey: config.apiKey });
+  const response = await client.messages.create({
+    model: config.model,
+    max_tokens: 8096,
+    system: config.systemPrompt,
+    messages: [{ role: "user", content: userMessage }],
+  });
+  const block = response.content[0];
+  if (block.type !== "text") {
+    throw new Error(`Unexpected Anthropic response content type: ${block.type}`);
+  }
+  return block.text;
 }
 
 // Call OpenAI-compatible chat completions API (DeepSeek and OpenAI both use this format).
@@ -150,11 +170,10 @@ export async function translate(
 
   if (config.provider === "deepseek" || config.provider === "openai") {
     rawResponse = await callOpenAICompatible(userMessage, config);
+  } else if (config.provider === "anthropic") {
+    rawResponse = await callAnthropic(userMessage, config);
   } else {
-    // Anthropic support will be added in Phase 7.
-    throw new Error(
-      `Provider "${config.provider}" is not yet supported. Use "deepseek" or "openai".`
-    );
+    throw new Error(`Unknown provider: "${config.provider}". Use "deepseek", "openai", or "anthropic".`);
   }
 
   return parseResponse(rawResponse);

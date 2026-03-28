@@ -53,18 +53,26 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Determine which API key to use based on the configured provider.
-  const apiKey =
+  // Determine which API key to use: DB setting first, then env var fallback.
+  const ENV_KEYS: Record<string, string | undefined> = {
+    deepseek: process.env.DEEPSEEK_API_KEY,
+    anthropic: process.env.ANTHROPIC_API_KEY,
+    openai: process.env.OPENAI_API_KEY,
+  };
+
+  const dbKey =
     settings.aiProvider === "deepseek"
       ? settings.deepseekKey
       : settings.aiProvider === "anthropic"
         ? settings.anthropicKey
         : settings.openaiKey;
 
+  const apiKey = dbKey || ENV_KEYS[settings.aiProvider] || null;
+
   if (!apiKey) {
     return NextResponse.json(
       {
-        error: `No API key configured for provider "${settings.aiProvider}". Add your key in settings.`,
+        error: `No API key configured for provider "${settings.aiProvider}". Add your key in settings or set the ${settings.aiProvider.toUpperCase()}_API_KEY environment variable.`,
       },
       { status: 400 }
     );
