@@ -10,7 +10,7 @@ export interface SiteAdapter {
   name: string;         // internal key, e.g. "syosetu"
   displayName: string;  // human-readable, e.g. "Syosetu (Ncode)"
   needsExtension: boolean;        // false = direct fetch; true = Chrome extension required
-  sourceLanguage: "ko" | "ja" | "zh";
+  sourceLanguage: "ko" | "ja" | "zh" | "auto";
 
   // Returns true if this adapter handles the given URL
   matchUrl(url: string): boolean;

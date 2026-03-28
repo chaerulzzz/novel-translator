@@ -31,6 +31,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   ja: "Japanese",
   ko: "Korean",
   zh: "Chinese",
+  en: "English",
 };
 
 // Build the user message that includes the glossary and the text to translate.

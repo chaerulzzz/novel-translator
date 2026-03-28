@@ -13,9 +13,9 @@ datasource db {
 model Novel {
   id             String          @id @default(cuid())
   name           String
-  site           String          // "kakaopage" | "syosetu"
+  site           String          // "kakaopage" | "syosetu" | "generic"
   seriesId       String
-  sourceLanguage String          // "ko" | "ja" | "zh"
+  sourceLanguage String          // "ko" | "ja" | "zh" | "en"
   coverImage     String?
   lastReadChapterId String?      // ID of the last chapter the user opened
   createdAt      DateTime        @default(now())

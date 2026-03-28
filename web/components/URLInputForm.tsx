@@ -65,9 +65,9 @@ export default function URLInputForm() {
       );
       const extractData = await extractRes.json();
 
-      // Kakao Page: needs the Chrome extension
+      // Site needs the Chrome extension (Kakao Page, or 403-blocked sites)
       if (!extractRes.ok && extractData.needsExtension) {
-        await handleKakaoExtension(url, extractData.site);
+        await handleExtensionExtraction(url, extractData);
         return;
       }
 
@@ -85,22 +85,39 @@ export default function URLInputForm() {
   }
 
   /**
-   * Kakao flow:
-   * 1. Parse the URL to get seriesId + chapterId.
-   * 2. Open the Kakao chapter in a new tab — the extension will extract and POST to /api/receive-text.
-   * 3. Poll /api/receive-text until text arrives (up to 30 s).
+   * Extension-based extraction flow (Kakao Page, Cloudflare-blocked sites, etc.):
+   * 1. Get seriesId + chapterId from the extract API response (or parse client-side for Kakao).
+   * 2. Open the chapter in a new tab — the extension extracts and POSTs to /api/receive-text.
+   * 3. Poll /api/receive-text until text arrives (up to 90 s).
    * 4. Once received, proceed with the normal novel → translate → navigate flow.
    */
-  async function handleKakaoExtension(rawUrl: string, site: string) {
-    // Parse seriesId/chapterId client-side (mirrors the kakaopage adapter logic)
-    const match = rawUrl.match(/\/content\/(\d+)\/viewer\/(\d+)/);
-    if (!match) {
-      setStep({ type: "error", message: "Could not parse Kakao Page URL." });
+  async function handleExtensionExtraction(
+    rawUrl: string,
+    extractData: { site: string; seriesId?: string; chapterId?: string }
+  ) {
+    const site = extractData.site;
+    let seriesId: string;
+    let chapterId: string;
+
+    if (site === "kakaopage") {
+      // Parse from URL for Kakao
+      const match = rawUrl.match(/\/content\/(\d+)\/viewer\/(\d+)/);
+      if (!match) {
+        setStep({ type: "error", message: "Could not parse Kakao Page URL." });
+        return;
+      }
+      seriesId = match[1];
+      chapterId = match[2];
+    } else if (extractData.seriesId && extractData.chapterId) {
+      // Server already parsed these for us (generic adapter 403 fallback)
+      seriesId = extractData.seriesId;
+      chapterId = extractData.chapterId;
+    } else {
+      setStep({ type: "error", message: "Could not determine series/chapter from URL." });
       return;
     }
-    const seriesId = match[1];
-    const chapterId = match[2];
-    const sourceLanguage = "ko";
+
+    const sourceLanguage = site === "kakaopage" ? "ko" : "auto";
 
     // Check if novel already exists
     const novelsRes = await fetch("/api/novels");
@@ -110,8 +127,14 @@ export default function URLInputForm() {
       (n) => n.site === site && n.seriesId === seriesId
     );
 
-    // Open the Kakao Page tab — extension will run and POST the text
-    window.open(rawUrl, "_blank");
+    // Open the URL in a new tab. For non-Kakao sites, append #_nt_extract
+    // so the generic content script knows to activate.
+    if (site === "kakaopage") {
+      window.open(rawUrl, "_blank");
+    } else {
+      const separator = rawUrl.includes("#") ? "_nt_extract" : "#_nt_extract";
+      window.open(rawUrl + separator, "_blank");
+    }
 
     setStep({
       type: "waiting-extension",
@@ -129,7 +152,7 @@ export default function URLInputForm() {
       setStep({
         type: "error",
         message:
-          "Extension did not send any text within 90 seconds. Make sure the Novel Translator extension is installed and the Kakao Page tab is open.",
+          "Extension did not send any text within 90 seconds. Make sure the Novel Translator extension is installed and the tab has finished loading.",
       });
       return;
     }
@@ -290,9 +313,10 @@ export default function URLInputForm() {
           Waiting for the extension to extract chapter text…
         </p>
         <p className="text-xs text-dim">
-          A Kakao Page tab was opened. Flip past the cover page to the first
-          text page — the extension will extract and send the text automatically.
-          This page will continue once it receives it (up to 90 s).
+          {step.site === "kakaopage"
+            ? "A Kakao Page tab was opened. Flip past the cover page to the first text page — the extension will extract and send the text automatically."
+            : "A new tab was opened. The extension will extract text from the page once it finishes loading."}
+          {" "}This page will continue once it receives the text (up to 90 s).
         </p>
         <p className="text-xs text-dim animate-pulse">Polling…</p>
         <button
