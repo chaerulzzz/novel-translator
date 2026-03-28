@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const KOREAN_EPISODE_RE = /^(\d+)\s*[화회]$/;
 const KOREAN_EPISODE_WITH_NAME_RE = /^(\d+)\s*[화회]\s+(.+)$/;
+const HAS_KOREAN_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
 
 const ENV_KEYS: Record<string, string | undefined> = {
   deepseek: process.env.DEEPSEEK_API_KEY,
@@ -22,11 +23,14 @@ const PROVIDER_ENDPOINTS: Record<string, string> = {
  * Normalizes a Korean chapter title to English.
  * - "167화" → "Chapter 167"
  * - "167화 어둠의 끝" → "Chapter 167 - End of Darkness"
+ * - "어둠의 끝" (pure Korean, no number) → "Chapter 257 - End of Darkness" (uses chapterNumber)
  * - Non-Korean or already English titles are returned as-is.
  *
  * Falls back to keeping Korean text if AI translation fails.
  */
-export async function normalizeKoreanTitle(title: string | null): Promise<string | null> {
+export async function normalizeKoreanTitle(
+  title: string | null,
+): Promise<string | null> {
   if (!title) return null;
 
   const trimmed = title.trim();
@@ -47,11 +51,16 @@ export async function normalizeKoreanTitle(title: string | null): Promise<string
     if (translatedName) {
       return `Chapter ${chapterNum} - ${translatedName}`;
     }
-    // Fallback: keep Korean name if translation fails
     return `Chapter ${chapterNum} - ${koreanName}`;
   }
 
-  // No Korean episode pattern detected — return as-is
+  // Pure Korean text (no number prefix) — translate the whole title
+  if (HAS_KOREAN_RE.test(trimmed)) {
+    const translated = await translateShortText(trimmed);
+    return translated ?? trimmed;
+  }
+
+  // Non-Korean — return as-is
   return trimmed;
 }
 

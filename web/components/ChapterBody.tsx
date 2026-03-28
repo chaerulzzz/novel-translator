@@ -1,24 +1,90 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import ReaderSettings, {
   useReaderPrefs,
   FONT_FAMILY_MAP,
   LINE_HEIGHT_MAP,
 } from "@/components/ReaderSettings";
 
+const SCROLL_KEY_PREFIX = "scroll-pos:";
+
 export default function ChapterBody({
   translatedText,
+  chapterId,
+  chapterIndex,
+  totalChapters,
 }: {
   translatedText: string;
+  chapterId: string;
+  chapterIndex: number;
+  totalChapters: number;
 }) {
   const { prefs, update, loaded } = useReaderPrefs();
+  const restored = useRef(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  // Restore scroll position on mount
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const saved = localStorage.getItem(SCROLL_KEY_PREFIX + chapterId);
+      if (saved) {
+        const y = parseInt(saved, 10);
+        if (y > 0) window.scrollTo(0, y);
+      }
+    } catch {
+      // ignore
+    }
+  }, [chapterId]);
+
+  // Save scroll position + update progress bar
+  useEffect(() => {
+    let ticking = false;
+    const key = SCROLL_KEY_PREFIX + chapterId;
+
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+        if (scrollHeight > 0) {
+          setScrollProgress(Math.min(window.scrollY / scrollHeight, 1));
+        }
+        try {
+          localStorage.setItem(key, String(window.scrollY));
+        } catch {
+          // ignore
+        }
+        ticking = false;
+      });
+    }
+
+    // Set initial progress
+    onScroll();
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [chapterId]);
 
   const paragraphs = translatedText.split("\n").filter((p) => p.trim());
 
   return (
     <div>
-      {/* Settings toggle — top-right of reading area */}
-      <div className="flex justify-end mb-4">
+      {/* Scroll progress bar — fixed at top of viewport */}
+      <div className="fixed top-0 left-0 right-0 z-50 h-1 bg-line">
+        <div
+          className="h-full bg-accent transition-[width] duration-100"
+          style={{ width: `${scrollProgress * 100}%` }}
+        />
+      </div>
+
+      {/* Settings toggle + chapter position */}
+      <div className="flex items-center justify-between mb-4">
+        <span className="text-xs text-dim">
+          {chapterIndex} / {totalChapters}
+        </span>
         <ReaderSettings prefs={prefs} onChange={update} />
       </div>
 

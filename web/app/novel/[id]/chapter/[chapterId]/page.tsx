@@ -19,6 +19,11 @@ export default async function ChapterPage({
 
   if (!chapter || chapter.novelId !== novelId) notFound();
 
+  // Update reading progress (fire-and-forget — don't block page render)
+  prisma.novel
+    .update({ where: { id: novelId }, data: { lastReadChapterId: chapterId } })
+    .catch(() => {});
+
   // Fetch all chapter IDs for this novel ordered by chapterId (numeric string sort)
   const allChapters = await prisma.chapter.findMany({
     where: { novelId },
@@ -67,7 +72,12 @@ export default async function ChapterPage({
 
       {/* Chapter body */}
       {chapter.translatedText ? (
-        <ChapterBody translatedText={chapter.translatedText} />
+        <ChapterBody
+          translatedText={chapter.translatedText}
+          chapterId={chapterId}
+          chapterIndex={currentIndex + 1}
+          totalChapters={allChapters.length}
+        />
       ) : (
         <p className="text-dim">No translated text available.</p>
       )}

@@ -3,10 +3,41 @@ import { prisma } from "@/lib/db";
 
 type Params = { params: Promise<{ novelId: string }> };
 
-// GET /api/glossary/[novelId] — list all glossary entries for a novel
-export async function GET(_request: NextRequest, { params }: Params) {
+// GET /api/glossary/[novelId] — list glossary entries for a novel
+// Supports pagination: ?page=1&pageSize=20
+// Returns { entries, total, page, pageSize, totalPages } when paginated
+// Returns flat array for backwards compatibility when no page param
+export async function GET(request: NextRequest, { params }: Params) {
   try {
     const { novelId } = await params;
+    const { searchParams } = new URL(request.url);
+    const pageParam = searchParams.get("page");
+
+    if (pageParam) {
+      const page = Math.max(1, parseInt(pageParam, 10) || 1);
+      const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") ?? "20", 10) || 20));
+      const skip = (page - 1) * pageSize;
+
+      const [entries, total] = await Promise.all([
+        prisma.glossaryEntry.findMany({
+          where: { novelId },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: pageSize,
+        }),
+        prisma.glossaryEntry.count({ where: { novelId } }),
+      ]);
+
+      return NextResponse.json({
+        entries,
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize),
+      });
+    }
+
+    // No pagination — return all (backwards compatible)
     const entries = await prisma.glossaryEntry.findMany({
       where: { novelId },
       orderBy: { createdAt: "desc" },

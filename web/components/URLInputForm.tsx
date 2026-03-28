@@ -26,6 +26,27 @@ type Step =
     }
   | { type: "error"; message: string };
 
+const SIDE_STORY_RE = /외전/;
+const EPISODE_NUM_RE = /^(\d+)\s*[화회]/;
+
+function parseChapterNumber(title: string): number | null {
+  const numMatch = title.match(EPISODE_NUM_RE);
+  if (numMatch) {
+    const num = parseInt(numMatch[1], 10);
+    // Side stories like "외전 1화" get offset so they sort after main chapters
+    if (SIDE_STORY_RE.test(title)) return 10000 + num;
+    return num;
+  }
+  // Pure text title with no episode number — check if it's a side story
+  if (SIDE_STORY_RE.test(title)) {
+    const anyNum = title.match(/\d+/);
+    return anyNum ? 10000 + parseInt(anyNum[0], 10) : 10000;
+  }
+  // No recognizable pattern
+  const anyNum = title.match(/\d+/);
+  return anyNum ? parseInt(anyNum[0], 10) : null;
+}
+
 export default function URLInputForm() {
   const router = useRouter();
   const [url, setUrl] = useState("");
@@ -219,7 +240,8 @@ export default function URLInputForm() {
 
     if (!chapter) {
       // Parse chapter number from title like "121화" → 121
-      const chapterNumber = title ? (parseInt(title.match(/\d+/)?.[0] ?? "", 10) || null) : null;
+      // Side stories (외전) get offset by 10000 so they sort after main chapters
+      const chapterNumber = title ? parseChapterNumber(title) : null;
 
       const createRes = await fetch("/api/chapters", {
         method: "POST",

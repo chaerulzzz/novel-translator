@@ -18,6 +18,7 @@ type EditingState = {
 };
 
 const ENTRY_TYPES = ["character", "place", "term", "title", "other"];
+const PAGE_SIZE = 20;
 
 export function GlossaryEditor({ novelId }: { novelId: string }) {
   const [entries, setEntries] = useState<GlossaryEntry[]>([]);
@@ -28,13 +29,26 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
-  const fetchEntries = useCallback(async () => {
-    const res = await fetch(`/api/glossary/${novelId}`);
+  const fetchEntries = useCallback(async (targetPage?: number) => {
+    const p = targetPage ?? page;
+    const res = await fetch(`/api/glossary/${novelId}?page=${p}&pageSize=${PAGE_SIZE}`);
     const data = await res.json();
-    setEntries(Array.isArray(data) ? data : []);
+    if (data.entries) {
+      setEntries(data.entries);
+      setTotalPages(data.totalPages);
+      setTotal(data.total);
+      setPage(data.page);
+    } else if (Array.isArray(data)) {
+      setEntries(data);
+      setTotalPages(1);
+      setTotal(data.length);
+    }
     setLoading(false);
-  }, [novelId]);
+  }, [novelId, page]);
 
   useEffect(() => {
     fetchEntries();
@@ -54,7 +68,7 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
     setAddForm({ original: "", translated: "", type: "character" });
     setShowAdd(false);
     setSaving(false);
-    await fetchEntries();
+    await fetchEntries(1);
   }
 
   async function handleConfirm(entry: GlossaryEntry) {
@@ -99,15 +113,21 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
     await fetchEntries();
   }
 
+  function goToPage(p: number) {
+    if (p < 1 || p > totalPages) return;
+    setPage(p);
+    fetchEntries(p);
+  }
+
   const inputClass =
     "rounded border border-line bg-hover px-2 py-1 text-sm text-bright placeholder-dim focus:outline-none focus:border-dim transition-colors";
 
-  if (loading) return <p className="text-dim text-sm mt-8">Loading glossary…</p>;
+  if (loading) return <p className="text-dim text-sm">Loading glossary…</p>;
 
   return (
-    <div className="mt-8 space-y-3">
+    <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-bright">Glossary</h2>
+        <p className="text-xs text-dim">{total} entries</p>
         <button
           onClick={() => setShowAdd(!showAdd)}
           className="rounded border border-line px-3 py-1 text-xs text-dim hover:text-bright hover:bg-hover transition-colors"
@@ -213,7 +233,7 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
                   <span className="text-dim">→</span>
                   <span className="text-bright flex-1">{entry.translated}</span>
                   <TypeBadge type={entry.type} />
-                  <StatusBadge confirmed={entry.isConfirmed} />
+                  <ConfirmBadge confirmed={entry.isConfirmed} />
                   <div className="flex items-center gap-2 ml-auto">
                     {!entry.isConfirmed && (
                       <button
@@ -254,6 +274,39 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
           ))}
         </div>
       )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            onClick={() => goToPage(page - 1)}
+            disabled={page <= 1}
+            className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            ← Prev
+          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <button
+              key={p}
+              onClick={() => goToPage(p)}
+              className={`rounded px-3 py-1.5 text-sm transition-colors ${
+                p === page
+                  ? "bg-accent text-white"
+                  : "border border-line text-dim hover:text-bright hover:bg-hover"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+          <button
+            onClick={() => goToPage(page + 1)}
+            disabled={page >= totalPages}
+            className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            Next →
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -266,7 +319,7 @@ function TypeBadge({ type }: { type: string }) {
   );
 }
 
-function StatusBadge({ confirmed }: { confirmed: boolean }) {
+function ConfirmBadge({ confirmed }: { confirmed: boolean }) {
   if (confirmed) {
     return (
       <span className="rounded bg-[#1a3a1a] px-2 py-0.5 text-xs text-[#5aad5a]">

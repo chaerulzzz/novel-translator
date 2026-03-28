@@ -17,6 +17,7 @@ model Novel {
   seriesId       String
   sourceLanguage String          // "ko" | "ja" | "zh"
   coverImage     String?
+  lastReadChapterId String?      // ID of the last chapter the user opened
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   chapters       Chapter[]
