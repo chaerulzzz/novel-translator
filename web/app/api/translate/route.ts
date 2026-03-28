@@ -67,15 +67,9 @@ export async function POST(request: NextRequest) {
         ? settings.anthropicKey
         : settings.openaiKey;
 
-  // For Anthropic: also check ANTHROPIC_AUTH_TOKEN (Bearer token from Claude Code session)
-  const anthropicAuthToken =
-    settings.aiProvider === "anthropic"
-      ? process.env.ANTHROPIC_AUTH_TOKEN
-      : undefined;
-
   const apiKey = dbKey || ENV_KEYS[settings.aiProvider] || null;
 
-  if (!apiKey && !anthropicAuthToken) {
+  if (!apiKey) {
     return NextResponse.json(
       {
         error: `No API key configured for provider "${settings.aiProvider}". Add your key in settings or set the ${settings.aiProvider.toUpperCase()}_API_KEY environment variable.`,
@@ -99,8 +93,7 @@ export async function POST(request: NextRequest) {
   const config: TranslationConfig = {
     provider: settings.aiProvider as "deepseek" | "anthropic" | "openai",
     model: settings.aiModel,
-    apiKey: apiKey ?? "",
-    authToken: anthropicAuthToken,
+    apiKey,
     temperature: settings.temperature,
     systemPrompt: settings.systemPrompt,
   };
