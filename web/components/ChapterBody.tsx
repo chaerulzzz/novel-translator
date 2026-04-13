@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ReaderSettings, {
-  useReaderPrefs,
+  type ReaderPrefs,
   FONT_FAMILY_MAP,
   LINE_HEIGHT_MAP,
 } from "@/components/ReaderSettings";
@@ -14,13 +14,18 @@ export default function ChapterBody({
   chapterId,
   chapterIndex,
   totalChapters,
+  prefs,
+  loaded,
+  onPrefsChange,
 }: {
   translatedText: string;
   chapterId: string;
   chapterIndex: number;
   totalChapters: number;
+  prefs: ReaderPrefs;
+  loaded: boolean;
+  onPrefsChange: (partial: Partial<ReaderPrefs>) => void;
 }) {
-  const { prefs, update, loaded } = useReaderPrefs();
   const restored = useRef(false);
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -80,12 +85,14 @@ export default function ChapterBody({
         />
       </div>
 
-      {/* Settings toggle + chapter position */}
+      {/* Settings toggle (desktop only) + chapter position */}
       <div className="flex items-center justify-between mb-4">
         <span className="text-xs text-dim">
           {chapterIndex} / {totalChapters}
         </span>
-        <ReaderSettings prefs={prefs} onChange={update} />
+        <div className="hidden md:block">
+          <ReaderSettings prefs={prefs} onChange={onPrefsChange} />
+        </div>
       </div>
 
       {/* Chapter text */}

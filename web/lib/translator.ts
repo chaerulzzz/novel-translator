@@ -15,6 +15,7 @@ export interface GlossaryEntry {
   original: string;
   translated: string;
   type: string;
+  description?: string | null;
 }
 
 export interface TranslationResult {
@@ -45,13 +46,17 @@ function buildUserMessage(
 
   if (glossary.length > 0) {
     const glossaryLines = glossary
-      .map((g) => `- ${g.original} → ${g.translated} (${g.type})`)
+      .map((g) =>
+        g.description?.trim()
+          ? `- ${g.original} → ${g.translated} (${g.type}) — ${g.description.trim()}`
+          : `- ${g.original} → ${g.translated} (${g.type})`
+      )
       .join("\n");
     parts.push(`Use these translations consistently:\n${glossaryLines}`);
   }
 
   parts.push(
-    `After translating, return any NEW character names, place names, or important terms you found that are NOT already in the glossary above. Return them as JSON at the end of your response:\n###GLOSSARY_SUGGESTIONS###\n[{"original": "...", "translated": "...", "type": "character"}]\n###END_GLOSSARY_SUGGESTIONS###\nIf there are no new terms, omit this block entirely.`
+    `After translating, return any NEW character names, place names, or important terms you found that are NOT already in the glossary above. Return them as JSON at the end of your response:\n###GLOSSARY_SUGGESTIONS###\n[{"original": "...", "translated": "...", "type": "character", "description": "..."}]\n###END_GLOSSARY_SUGGESTIONS###\nIf there are no new terms, omit this block entirely.`
   );
 
   parts.push(`Translate the following ${langName} text to English:\n\n${text}`);
@@ -148,7 +153,10 @@ function parseResponse(rawResponse: string): TranslationResult {
       glossarySuggestions = parsed.filter(
         (item) =>
           typeof item.original === "string" &&
-          typeof item.translated === "string"
+          typeof item.translated === "string" &&
+          (item.description === undefined ||
+            item.description === null ||
+            typeof item.description === "string")
       );
     }
   } catch {

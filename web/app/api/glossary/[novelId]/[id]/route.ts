@@ -8,13 +8,14 @@ export async function PUT(request: NextRequest, { params }: Params) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { translated, type, isConfirmed } = body;
+    const { translated, type, isConfirmed, description } = body;
 
     const entry = await prisma.glossaryEntry.update({
       where: { id },
       data: {
         ...(translated !== undefined && { translated: translated.trim() }),
         ...(type !== undefined && { type }),
+        ...(description !== undefined && { description: description?.trim() || null }),
         ...(isConfirmed !== undefined && { isConfirmed }),
       },
     });

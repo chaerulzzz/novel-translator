@@ -51,6 +51,7 @@ model GlossaryEntry {
   novel        Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
   original     String   // "아넬리"
   translated   String   // "Anely"
+  description  String?  // Optional context/meaning for disambiguation
   type         String   @default("character") // character | place | term | title | other
   isConfirmed  Boolean  @default(false)
   autoDetected Boolean  @default(true)

@@ -56,7 +56,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   try {
     const { novelId } = await params;
     const body = await request.json();
-    const { original, translated, type } = body;
+    const { original, translated, type, description } = body;
 
     if (!original?.trim() || !translated?.trim()) {
       return NextResponse.json(
@@ -69,6 +69,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       where: { novelId_original: { novelId, original: original.trim() } },
       update: {
         translated: translated.trim(),
+        description: description?.trim() || null,
         type: type || "character",
         isConfirmed: true,
         autoDetected: false,
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         novelId,
         original: original.trim(),
         translated: translated.trim(),
+        description: description?.trim() || null,
         type: type || "character",
         isConfirmed: true,
         autoDetected: false,

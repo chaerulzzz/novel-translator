@@ -16,32 +16,32 @@ export default defineContentScript({
     const seriesId = match[1];
     const chapterId = match[2];
 
-    console.log("[NovelTranslator] Waiting for chapter text…");
+    console.log("[NovelTranslator] Extracting chapter text…");
 
-    // Wait for the viewer to load, then auto-flip past the cover page.
-    // Kakao renders text lazily — the cover comes first, and p.txt
-    // elements only appear after navigating to the first text page.
-    await waitForViewer(10_000);
-    autoFlipCover();
+    // Primary approach: fetch text directly from Kakao's CDN JSON chunks.
+    // Kakao pre-fetches all content chunks (cover + prologue + chapter) as
+    // JSON files from dn-img-page.kakao.com. We can find these URLs in
+    // performance.getEntries() and fetch the text without any DOM interaction.
+    let text = await extractFromCDN();
 
-    const text = await waitForText(60_000);
+    // Fallback: DOM scraping (for cases where CDN approach fails)
+    if (!text) {
+      console.log("[NovelTranslator] CDN extraction failed, falling back to DOM…");
+      await waitForViewer(10_000);
+      text = await waitForText(30_000);
+    }
 
     if (!text) {
-      console.warn("[NovelTranslator] No text found within 60 s. Try flipping past the cover page.");
+      console.warn("[NovelTranslator] No text found. Try reloading the page.");
       return;
     }
 
-    // Extract chapter title from the h3 inside the shadow DOM (e.g. "121화")
     const title = extractTitle();
 
     console.log(
       `[NovelTranslator] Extracted ${text.split("\n").length} paragraphs from series ${seriesId}, chapter ${chapterId}${title ? ` (${title})` : ""}`
     );
 
-    // Relay text to the background service worker, which makes the
-    // fetch to localhost. This avoids Chrome's Private Network Access
-    // permission prompt that appears when a content script (running in
-    // the page.kakao.com context) tries to reach localhost directly.
     try {
       const response = await chrome.runtime.sendMessage({
         type: "SEND_EXTRACTED_TEXT",
@@ -67,15 +67,149 @@ export default defineContentScript({
   },
 });
 
+// ─── CDN JSON extraction ───────────────────────────────────────────────
+
+interface KakaoParagraph {
+  id: string;
+  type: string;
+  text: string;
+  childParagraphList: KakaoParagraph[] | null;
+}
+
+interface KakaoContentChunk {
+  contentInfo: {
+    chapterId: number;
+    contentId: number;
+    paragraphList: KakaoParagraph[];
+  };
+}
+
 /**
- * Waits for the Kakao viewer shadow DOM to appear (cover page loads).
- * We need the viewer to be ready before we can simulate a flip.
+ * Extracts chapter text from Kakao's pre-fetched CDN JSON files.
+ * Kakao downloads content as numbered JSON chunks from dn-img-page.kakao.com.
+ * These are already in performance.getEntries() by the time our script runs.
+ *
+ * Strategy:
+ * 1. Find all numbered .json files from the Kakao CDN
+ * 2. Fetch each, extract text from paragraphList
+ * 3. Pick the largest chapter (skip cover/prologue)
  */
+async function extractFromCDN(): Promise<string | null> {
+  // Wait a moment for Kakao to finish fetching all content chunks
+  await sleep(2000);
+
+  const entries = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+
+  // Find all numbered JSON files from Kakao's CDN (exclude the meta file)
+  const jsonUrls: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const fnMatch = entry.name.match(/filename=([^&]+\.json)/);
+    if (!fnMatch) continue;
+    if (fnMatch[1] === "textviewerContentMeta.json") continue;
+    if (!entry.name.includes("dn-img-page.kakao")) continue;
+    if (seen.has(fnMatch[1])) continue;
+    seen.add(fnMatch[1]);
+    jsonUrls.push(entry.name);
+  }
+
+  if (jsonUrls.length === 0) {
+    console.log("[NovelTranslator] No CDN content chunks found");
+    return null;
+  }
+
+  console.log(`[NovelTranslator] Found ${jsonUrls.length} CDN content chunks`);
+
+  // Fetch all chunks and extract text, grouped by chapterId
+  const chapterTexts = new Map<number, string[]>();
+
+  for (const url of jsonUrls) {
+    try {
+      const resp = await fetch(url);
+      const data: KakaoContentChunk = await resp.json();
+      const info = data.contentInfo;
+      if (!info?.paragraphList) continue;
+
+      const texts = chapterTexts.get(info.chapterId) || [];
+
+      for (const para of info.paragraphList) {
+        const line = extractParagraphText(para);
+        if (line) texts.push(line);
+      }
+
+      chapterTexts.set(info.chapterId, texts);
+    } catch {
+      // Skip failed fetches
+    }
+  }
+
+  if (chapterTexts.size === 0) {
+    console.log("[NovelTranslator] No text found in CDN chunks");
+    return null;
+  }
+
+  // Combine all chapters that have text content, sorted by chapterId.
+  // Skip chapterId 0 (cover image) — it only has image paragraphs.
+  const allLines: string[] = [];
+  const sortedIds = Array.from(chapterTexts.keys()).sort((a, b) => a - b);
+  for (const id of sortedIds) {
+    const texts = chapterTexts.get(id)!;
+    if (id === 0 && texts.join("").length < 50) continue; // Skip cover
+    allLines.push(...texts);
+  }
+
+  const combined = allLines.join("\n");
+  console.log(`[NovelTranslator] CDN: ${sortedIds.length} chapters, ${allLines.length} paragraphs, ${combined.length} chars`);
+
+  return combined.length >= 100 ? combined : null;
+}
+
+/**
+ * Recursively extracts text from a Kakao paragraph node.
+ * Text can be in the paragraph's own `text` field or in its children.
+ */
+function extractParagraphText(para: KakaoParagraph): string {
+  const parts: string[] = [];
+
+  // Skip image-only paragraphs (covers, illustrations)
+  if (para.type === "IMG" || para.type === "DIV") {
+    if (para.childParagraphList) {
+      for (const child of para.childParagraphList) {
+        if (child.type === "IMG") continue;
+        const childText = extractParagraphText(child);
+        if (childText) parts.push(childText);
+      }
+    }
+    return parts.join("").trim();
+  }
+
+  // Collect own text
+  if (para.text) {
+    parts.push(para.text);
+  }
+
+  // Collect children's text
+  if (para.childParagraphList) {
+    for (const child of para.childParagraphList) {
+      if (child.type === "BR") continue;
+      const childText = extractParagraphText(child);
+      if (childText) parts.push(childText);
+    }
+  }
+
+  // Clean up &nbsp; and non-breaking spaces
+  return parts.join("")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\u00A0/g, " ")
+    .trim();
+}
+
+// ─── DOM fallback ──────────────────────────────────────────────────────
+
 function waitForViewer(timeoutMs: number): Promise<void> {
   return new Promise((resolve) => {
     const deadline = Date.now() + timeoutMs;
     const interval = setInterval(() => {
-      // Look for any shadow root with Kakao reader content (h3 title = cover loaded)
       const sr = getShadowRoot();
       if (sr) {
         clearInterval(interval);
@@ -84,83 +218,31 @@ function waitForViewer(timeoutMs: number): Promise<void> {
       }
       if (Date.now() >= deadline) {
         clearInterval(interval);
-        resolve(); // Continue anyway — autoFlip will just be a no-op
+        resolve();
       }
     }, 500);
   });
 }
 
-/**
- * Simulates flipping past the cover page by dispatching keyboard and
- * click events. Kakao's viewer responds to ArrowLeft (previous-style
- * readers scroll right-to-left) and clicks on the viewer area.
- * We try multiple approaches to maximize compatibility.
- */
-function autoFlipCover(): void {
-  console.log("[NovelTranslator] Auto-flipping past cover page…");
+const MIN_TEXT_LENGTH = 200;
 
-  // Approach 1: Simulate ArrowLeft key press (Kakao's reader uses left = next page)
-  for (const key of ["ArrowLeft", "ArrowRight"]) {
-    document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-    document.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
-  }
-
-  // Approach 2: Click on the viewer area (left side for next page in Kakao's RTL reader)
-  const sr = getShadowRoot();
-  if (sr) {
-    const container = sr.querySelector("div") as HTMLElement | null;
-    if (container) {
-      const rect = container.getBoundingClientRect();
-      const clickX = rect.left + rect.width * 0.25; // Left quarter
-      const clickY = rect.top + rect.height * 0.5;  // Center vertically
-      container.dispatchEvent(new MouseEvent("click", {
-        bubbles: true,
-        clientX: clickX,
-        clientY: clickY,
-      }));
-    }
-  }
-}
-
-/**
- * Waits for p.txt elements to appear in the Kakao Shadow DOM.
- *
- * Kakao Page chapter structure:
- *   shadow host (div, no class)
- *     └── shadowRoot
- *           └── div.DC1CN
- *                 └── div.DC2CN  ← multi-column container
- *                       ├── div.cover (page 1 — cover image, no text)
- *                       ├── p.txt   (text paragraphs, appear after first flip)
- *                       └── ...
- *
- * The user must flip past the cover page. Once they do, all p.txt
- * elements are added to DC2CN in one batch by Kakao's renderer.
- */
 function waitForText(timeoutMs: number): Promise<string | null> {
   return new Promise((resolve) => {
-    // Try immediately first (in case page loaded with text already visible)
-    const immediate = extractText();
-    if (immediate) {
+    const immediate = extractDOMText();
+    if (immediate && immediate.length >= MIN_TEXT_LENGTH) {
       resolve(immediate);
       return;
     }
 
-    // Poll every second. extractText() searches all shadow roots each call,
-    // so it works regardless of which shadow root appears first or when.
-    // Retry auto-flip every 5 seconds in case the first attempt didn't work.
+    console.log("[NovelTranslator] Waiting for user to flip past cover page…");
+
     const deadline = Date.now() + timeoutMs;
-    let pollCount = 0;
     const interval = setInterval(() => {
-      const text = extractText();
-      if (text) {
+      const text = extractDOMText();
+      if (text && text.length >= MIN_TEXT_LENGTH) {
         clearInterval(interval);
         resolve(text);
         return;
-      }
-      pollCount++;
-      if (pollCount % 5 === 0) {
-        autoFlipCover(); // Retry flip every 5 seconds
       }
       if (Date.now() >= deadline) {
         clearInterval(interval);
@@ -170,45 +252,53 @@ function waitForText(timeoutMs: number): Promise<string | null> {
   });
 }
 
-// Returns the shadow root that contains Kakao reader content (h3 title or p.txt paragraphs).
-// Searches all shadow roots rather than assuming the first one is the right one.
 function getShadowRoot(): ShadowRoot | null {
   const hosts = Array.from(document.querySelectorAll("*")) as HTMLElement[];
   for (const host of hosts) {
     const sr = host.shadowRoot;
     if (!sr) continue;
-    if (sr.querySelector("h3") || sr.querySelector("p.txt")) return sr;
+    if (sr.querySelector("h3") || sr.querySelector("p")) return sr;
   }
   return null;
 }
 
-/**
- * Extracts the chapter title from the h3 element in the shadow DOM.
- * e.g. "121화" → returned as-is.
- */
 function extractTitle(): string | null {
   const shadowRoot = getShadowRoot();
-  if (!shadowRoot) return null;
-  const h3 = shadowRoot.querySelector("h3");
-  return h3?.textContent?.trim() ?? null;
+  if (shadowRoot) {
+    const h3 = shadowRoot.querySelector("h3");
+    if (h3?.textContent?.trim()) return h3.textContent.trim();
+  }
+
+  const pageTitle = document.title?.trim();
+  if (!pageTitle) return null;
+  return pageTitle.replace(/\s*[|]\s*카카오페이지$/, "").trim() || null;
 }
 
-/**
- * Extracts all paragraph text from the Kakao Shadow DOM.
- * Searches every shadow root on the page for p.txt elements so it isn't
- * fooled by other elements (nav, header, etc.) that also have shadow roots.
- */
-function extractText(): string | null {
+function extractDOMText(): string | null {
   const hosts = Array.from(document.querySelectorAll("*")) as HTMLElement[];
   for (const host of hosts) {
     const sr = host.shadowRoot;
     if (!sr) continue;
-    const paragraphs = Array.from(sr.querySelectorAll("p.txt")) as HTMLElement[];
+    const paragraphs = Array.from(sr.querySelectorAll("p")) as HTMLElement[];
     if (paragraphs.length === 0) continue;
     const lines = paragraphs
-      .map((p) => p.textContent?.trim() ?? "")
+      .map((p) => {
+        let text = (p.innerText || p.textContent || "").trim();
+        if (!text && p.innerHTML) {
+          text = p.innerHTML
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<[^>]+>/g, "")
+            .trim();
+        }
+        text = text.replace(/&nbsp;/gi, " ").replace(/\u00A0/g, " ").trim();
+        return text;
+      })
       .filter((t) => t.length > 0);
     if (lines.length > 0) return lines.join("\n");
   }
   return null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

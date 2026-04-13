@@ -33,37 +33,86 @@ export default function SettingsPage() {
   const [form, setForm] = useState<SettingsForm>(DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState<string | null>(null);
   const [envKeys, setEnvKeys] = useState<EnvKeys>({ anthropicKey: false, deepseekKey: false, openaiKey: false });
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/settings").then((r) => r.json()),
-      fetch("/api/settings/env-keys").then((r) => r.json()),
-    ]).then(([data, keys]) => {
-      setForm({
-        aiProvider: data.aiProvider ?? DEFAULTS.aiProvider,
-        aiModel: data.aiModel ?? DEFAULTS.aiModel,
-        temperature: data.temperature ?? DEFAULTS.temperature,
-        deepseekKey: data.deepseekKey ?? "",
-        anthropicKey: data.anthropicKey ?? "",
-        openaiKey: data.openaiKey ?? "",
-        systemPrompt: data.systemPrompt ?? "",
-      });
-      setEnvKeys(keys);
-      setLoading(false);
-    });
+    let cancelled = false;
+
+    async function loadSettings() {
+      setError(null);
+      try {
+        const [settingsResponse, envKeysResponse] = await Promise.all([
+          fetch("/api/settings"),
+          fetch("/api/settings/env-keys"),
+        ]);
+
+        if (!settingsResponse.ok) {
+          throw new Error("Failed to load settings");
+        }
+        if (!envKeysResponse.ok) {
+          throw new Error("Failed to load environment key status");
+        }
+
+        const [data, keys] = await Promise.all([
+          settingsResponse.json(),
+          envKeysResponse.json(),
+        ]);
+
+        if (cancelled) return;
+
+        setForm({
+          aiProvider: data.aiProvider ?? DEFAULTS.aiProvider,
+          aiModel: data.aiModel ?? DEFAULTS.aiModel,
+          temperature: data.temperature ?? DEFAULTS.temperature,
+          deepseekKey: data.deepseekKey ?? "",
+          anthropicKey: data.anthropicKey ?? "",
+          openaiKey: data.openaiKey ?? "",
+          systemPrompt: data.systemPrompt ?? "",
+        });
+        setEnvKeys(keys);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load settings");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadSettings();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleSave(e: { preventDefault(): void }) {
     e.preventDefault();
     setSaveState("saving");
-    await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    setSaveState("saved");
-    setTimeout(() => setSaveState("idle"), 2000);
+    setError(null);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Failed to save settings");
+      }
+
+      setSaveState("saved");
+      setTimeout(() => setSaveState("idle"), 2000);
+    } catch (err) {
+      setSaveState("idle");
+      setError(err instanceof Error ? err.message : "Failed to save settings");
+    }
   }
 
   if (loading) return <p className="text-dim text-sm">Loading…</p>;
@@ -171,6 +220,7 @@ export default function SettingsPage() {
               ? "Saving…"
               : "Save Settings"}
         </button>
+        {error ? <p className="text-xs text-accent">{error}</p> : null}
       </form>
     </div>
   );
