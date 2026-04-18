@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useReaderPrefs } from "@/components/ReaderSettings";
 import ChapterBody from "@/components/ChapterBody";
+import { PendingNavigationLink } from "@/components/PendingNavigationLink";
 import ReaderNavbar, { type NavChapter } from "@/components/ReaderNavbar";
 import ScrollBar from "@/components/ScrollBar";
 
@@ -46,12 +47,13 @@ export default function ChapterView({
       <div className="hidden md:flex items-center justify-between border-t border-line pt-6 pb-2">
         <div>
           {canGoPrev ? (
-            <Link
+            <PendingNavigationLink
               href={`/novel/${novelId}/chapter/${prevChapter.id}`}
               className="text-sm text-dim hover:text-bright transition-colors"
+              loadingLabel="Loading previous..."
             >
               ← {prevChapter.title ?? `Chapter ${prevChapter.chapterId}`}
-            </Link>
+            </PendingNavigationLink>
           ) : (
             <span className="text-sm text-dim opacity-30">← Previous</span>
           )}
@@ -64,12 +66,13 @@ export default function ChapterView({
         </Link>
         <div>
           {canGoNext ? (
-            <Link
+            <PendingNavigationLink
               href={`/novel/${novelId}/chapter/${nextChapter.id}`}
               className="text-sm text-dim hover:text-bright transition-colors"
+              loadingLabel="Loading next..."
             >
               {nextChapter.title ?? `Chapter ${nextChapter.chapterId}`} →
-            </Link>
+            </PendingNavigationLink>
           ) : (
             <span className="text-sm text-dim opacity-30">Next →</span>
           )}

@@ -47,6 +47,36 @@ function parseChapterNumber(title: string): number | null {
   return anyNum ? parseInt(anyNum[0], 10) : null;
 }
 
+async function readResponseError(
+  response: Response,
+  fallback: string
+): Promise<string> {
+  const text = await response.text();
+  if (!text.trim()) return fallback;
+
+  try {
+    const data = JSON.parse(text) as { error?: unknown };
+    return typeof data.error === "string" && data.error.trim()
+      ? data.error
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function appendExtractionTrigger(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.hash = parsed.hash
+      ? `${parsed.hash}&_nt_extract=1`
+      : "_nt_extract";
+    return parsed.toString();
+  } catch {
+    const separator = rawUrl.includes("#") ? "&_nt_extract=1" : "#_nt_extract";
+    return rawUrl + separator;
+  }
+}
+
 export default function URLInputForm() {
   const router = useRouter();
   const [url, setUrl] = useState("");
@@ -132,8 +162,7 @@ export default function URLInputForm() {
     if (site === "kakaopage") {
       window.open(rawUrl, "_blank");
     } else {
-      const separator = rawUrl.includes("#") ? "_nt_extract" : "#_nt_extract";
-      window.open(rawUrl + separator, "_blank");
+      window.open(appendExtractionTrigger(rawUrl), "_blank", "noopener,noreferrer");
     }
 
     setStep({
@@ -157,7 +186,8 @@ export default function URLInputForm() {
       return;
     }
 
-    const { text, title } = result;
+    const { text, title, sourceLanguage: detectedSourceLanguage } = result;
+    const finalSourceLanguage = detectedSourceLanguage ?? sourceLanguage;
 
     if (existing) {
       await translateAndNavigate(existing.id, chapterId, text, title);
@@ -169,7 +199,7 @@ export default function URLInputForm() {
         site,
         chapterId,
         text,
-        sourceLanguage,
+        sourceLanguage: finalSourceLanguage,
         title,
       });
     }
@@ -183,7 +213,7 @@ export default function URLInputForm() {
     seriesId: string,
     chapterId: string,
     timeoutMs: number
-  ): Promise<{ text: string; title: string | null } | null> {
+  ): Promise<{ text: string; title: string | null; sourceLanguage: string | null } | null> {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
@@ -193,7 +223,13 @@ export default function URLInputForm() {
           `/api/receive-text?site=${site}&seriesId=${encodeURIComponent(seriesId)}&chapterId=${encodeURIComponent(chapterId)}`
         );
         const data = await res.json();
-        if (data.ready && data.text) return { text: data.text as string, title: data.title ?? null };
+        if (data.ready && data.text) {
+          return {
+            text: data.text as string,
+            title: data.title ?? null,
+            sourceLanguage: typeof data.sourceLanguage === "string" ? data.sourceLanguage : null,
+          };
+        }
       } catch {
         // ignore transient fetch errors during polling
       }
@@ -289,9 +325,10 @@ export default function URLInputForm() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chapterId: chapter!.id }),
     });
-    const translateData = await translateRes.json();
-    if (!translateRes.ok)
-      throw new Error(translateData.error || "Translation failed");
+    if (!translateRes.ok) {
+      const message = await readResponseError(translateRes, "Translation failed");
+      throw new Error(message);
+    }
 
     router.push(`/novel/${novelId}/chapter/${chapter!.id}`);
   }

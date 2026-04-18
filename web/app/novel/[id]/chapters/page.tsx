@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import DeleteChapterButton from "@/components/DeleteChapterButton";
 import RetranslateButton from "@/components/RetranslateButton";
 import RetranslateAllButton from "@/components/RetranslateAllButton";
+import { PendingNavigationLink } from "@/components/PendingNavigationLink";
 
 const PAGE_SIZE = 20;
 
@@ -130,12 +131,13 @@ export default async function ChaptersPage({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-center gap-2">
             {safeCurrentPage > 1 && (
-              <Link
+              <PendingNavigationLink
                 href={`/novel/${novelId}/chapters?page=${safeCurrentPage - 1}`}
                 className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
+                loadingLabel="Loading..."
               >
                 ← Prev
-              </Link>
+              </PendingNavigationLink>
             )}
             {paginationItems.map((item, index) =>
               item === "..." ? (
@@ -146,27 +148,33 @@ export default async function ChaptersPage({
                 >
                   ...
                 </span>
-              ) : (
-                <Link
+              ) : item === safeCurrentPage ? (
+                <span
                   key={`page-${item}`}
-                  href={`/novel/${novelId}/chapters?page=${item}`}
-                  className={`rounded px-3 py-1.5 text-sm transition-colors ${
-                    item === safeCurrentPage
-                      ? "bg-accent text-white"
-                      : "border border-line text-dim hover:text-bright hover:bg-hover"
-                  }`}
+                  className="rounded bg-accent px-3 py-1.5 text-sm text-white"
+                  aria-current="page"
                 >
                   {item}
-                </Link>
+                </span>
+              ) : (
+                <PendingNavigationLink
+                  key={`page-${item}`}
+                  href={`/novel/${novelId}/chapters?page=${item}`}
+                  className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
+                  loadingLabel="Loading..."
+                >
+                  {item}
+                </PendingNavigationLink>
               )
             )}
             {safeCurrentPage < totalPages && (
-              <Link
+              <PendingNavigationLink
                 href={`/novel/${novelId}/chapters?page=${safeCurrentPage + 1}`}
                 className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
+                loadingLabel="Loading..."
               >
                 Next →
-              </Link>
+              </PendingNavigationLink>
             )}
           </div>
 

@@ -8,6 +8,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { translate, type TranslationConfig } from "@/lib/translator";
 
+function detectLanguage(text: string): string {
+  const sample = text.slice(0, 2000);
+  let ko = 0, ja = 0, zh = 0;
+
+  for (const char of sample) {
+    const code = char.charCodeAt(0);
+    if ((code >= 0xAC00 && code <= 0xD7AF) || (code >= 0x1100 && code <= 0x11FF)) ko++;
+    if ((code >= 0x3040 && code <= 0x309F) || (code >= 0x30A0 && code <= 0x30FF)) ja++;
+    if (code >= 0x4E00 && code <= 0x9FFF) zh++;
+  }
+
+  if (ko > ja && ko > zh) return "ko";
+  if (ja > 0) return "ja";
+  if (zh > 0) return "zh";
+  return "en";
+}
+
 export async function POST(request: NextRequest) {
   let chapterId: string;
 
@@ -126,9 +143,14 @@ export async function POST(request: NextRequest) {
   request.signal.addEventListener("abort", onAbort, { once: true });
 
   try {
+    const sourceLanguage =
+      chapter.novel.sourceLanguage === "auto"
+        ? detectLanguage(chapter.originalText)
+        : chapter.novel.sourceLanguage;
+
     const result = await translate(
       chapter.originalText,
-      chapter.novel.sourceLanguage,
+      sourceLanguage,
       glossaryEntries,
       config
     );

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import ReaderSettings, { type ReaderPrefs } from "@/components/ReaderSettings";
+import { PendingNavigationLink } from "@/components/PendingNavigationLink";
 
 export interface NavChapter {
   id: string;
@@ -120,12 +121,13 @@ export default function ReaderNavbar({
       >
         {/* Prev */}
         {canGoPrev ? (
-          <Link
+          <PendingNavigationLink
             href={`/novel/${novelId}/chapter/${prevChapter.id}`}
             className="flex-1 text-center text-xs text-dim hover:text-bright transition-colors py-2 truncate"
+            loadingLabel="Loading..."
           >
             ← Prev
-          </Link>
+          </PendingNavigationLink>
         ) : (
           <span className="flex-1 text-center text-xs text-dim opacity-30 py-2">
             ← Prev
@@ -171,12 +173,13 @@ export default function ReaderNavbar({
 
         {/* Next */}
         {canGoNext ? (
-          <Link
+          <PendingNavigationLink
             href={`/novel/${novelId}/chapter/${nextChapter.id}`}
             className="flex-1 text-center text-xs text-dim hover:text-bright transition-colors py-2 truncate"
+            loadingLabel="Loading..."
           >
             Next →
-          </Link>
+          </PendingNavigationLink>
         ) : (
           <span className="flex-1 text-center text-xs text-dim opacity-30 py-2">
             Next →

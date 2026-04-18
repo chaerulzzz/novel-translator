@@ -466,53 +466,60 @@ export async function POST(request: NextRequest) {
       await persistChapterBatch(novelId, pendingBatch);
     }
 
-    if (!shouldTranslate && glossaryConfig) {
-      const englishSuggestions = await collectEnglishGlossarySuggestions(
-        parsed.chapters,
-        glossaryConfig
-      );
-      if (englishSuggestions.length > 0) {
-        collectedGlossary.push(...englishSuggestions);
-      }
-    }
-
     let newGlossaryTerms = 0;
-    if (collectedGlossary.length > 0) {
-      const unique = new Map<string, TranslationGlossaryEntry>();
-      for (const suggestion of collectedGlossary) {
-        const original = suggestion.original?.trim();
-        const translated = suggestion.translated?.trim();
-        if (!original || !translated) continue;
-        const type = suggestion.type?.trim() || "other";
-        const description = suggestion.description?.trim() || "";
-        if (!unique.has(original)) {
-          unique.set(original, { original, translated, type, description });
+    let glossaryWarning: string | null = null;
+    try {
+      if (!shouldTranslate && glossaryConfig) {
+        const englishSuggestions = await collectEnglishGlossarySuggestions(
+          parsed.chapters,
+          glossaryConfig
+        );
+        if (englishSuggestions.length > 0) {
+          collectedGlossary.push(...englishSuggestions);
         }
       }
 
-      newGlossaryTerms = unique.size;
-      await Promise.all(
-        Array.from(unique.values()).map((entry) =>
-          prisma.glossaryEntry.upsert({
-            where: {
-              novelId_original: {
+      if (collectedGlossary.length > 0) {
+        const unique = new Map<string, TranslationGlossaryEntry>();
+        for (const suggestion of collectedGlossary) {
+          const original = suggestion.original?.trim();
+          const translated = suggestion.translated?.trim();
+          if (!original || !translated) continue;
+          const type = suggestion.type?.trim() || "other";
+          const description = suggestion.description?.trim() || "";
+          if (!unique.has(original)) {
+            unique.set(original, { original, translated, type, description });
+          }
+        }
+
+        newGlossaryTerms = unique.size;
+        await Promise.all(
+          Array.from(unique.values()).map((entry) =>
+            prisma.glossaryEntry.upsert({
+              where: {
+                novelId_original: {
+                  novelId,
+                  original: entry.original,
+                },
+              },
+              update: {},
+              create: {
                 novelId,
                 original: entry.original,
+                translated: entry.translated,
+                description: entry.description || null,
+                type: entry.type,
+                isConfirmed: false,
+                autoDetected: true,
               },
-            },
-            update: {},
-            create: {
-              novelId,
-              original: entry.original,
-              translated: entry.translated,
-              description: entry.description || null,
-              type: entry.type,
-              isConfirmed: false,
-              autoDetected: true,
-            },
-          })
-        )
-      );
+            })
+          )
+        );
+      }
+    } catch (error) {
+      glossaryWarning =
+        error instanceof Error ? error.message : "Glossary enrichment failed";
+      console.warn("EPUB import glossary enrichment failed:", glossaryWarning);
     }
 
     return NextResponse.json(
@@ -522,6 +529,7 @@ export async function POST(request: NextRequest) {
         translated: shouldTranslate,
         sourceLanguage,
         newGlossaryTerms,
+        glossaryWarning,
       },
       { status: 201 }
     );

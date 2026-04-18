@@ -106,7 +106,8 @@ function extractText(): string | null {
   // Try common novel/article content selectors (most specific → least specific)
   const contentSelectors = [
     // Chinese novel sites (69shuba, biquge, etc.)
-    ".txtnav", "#TextContent", "#BookText", ".booktext", ".readcontent",
+    ".txtnav", "#TextContent", "#BookText", "#booktext", "#articlecontent",
+    ".booktext", ".articlecontent", ".readcontent",
     // General novel selectors
     ".chapter-content", ".chapter-text", ".novel-text", ".entry-content",
     ".post-content", ".story-content", ".text-content", "#chapter-content",
