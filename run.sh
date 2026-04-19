@@ -16,6 +16,13 @@ if [ ! -f "$DATA_DIR/novel-translator.db" ] && [ -f "$SCRIPT_DIR/web/dev.db" ]; 
   cp "$SCRIPT_DIR/web/dev.db" "$DATA_DIR/novel-translator.db"
 fi
 
+echo "Syncing database schema..."
+(
+  cd "$SCRIPT_DIR/web"
+  DATABASE_URL="file:../data/novel-translator.db" npx prisma db push
+  npx prisma generate
+)
+
 echo "Building Novel Translator..."
 ${CONTAINER_RUNTIME} build -t "$IMAGE_NAME" "$SCRIPT_DIR/web"
 

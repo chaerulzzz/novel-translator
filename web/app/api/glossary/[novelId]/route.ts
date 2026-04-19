@@ -92,3 +92,30 @@ export async function POST(request: NextRequest, { params }: Params) {
     );
   }
 }
+
+// PUT /api/glossary/[novelId] — bulk glossary actions for a novel
+export async function PUT(request: NextRequest, { params }: Params) {
+  try {
+    const { novelId } = await params;
+    const body = await request.json();
+
+    if (body.action !== "confirmAll") {
+      return NextResponse.json(
+        { error: "Unsupported glossary action" },
+        { status: 400 }
+      );
+    }
+
+    const result = await prisma.glossaryEntry.updateMany({
+      where: { novelId, isConfirmed: false },
+      data: { isConfirmed: true },
+    });
+
+    return NextResponse.json({ updated: result.count });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to update glossary entries" },
+      { status: 500 }
+    );
+  }
+}

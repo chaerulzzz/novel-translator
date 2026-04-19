@@ -204,24 +204,31 @@ export async function POST(request: NextRequest) {
       newGlossaryTerms: result.glossarySuggestions.length,
     });
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Translation failed";
+
     if (!chapterSettled) {
       chapterSettled = true;
 
-      // Save the error so the user knows what went wrong.
-      await prisma.chapter.update({
-        where: { id: chapterId },
-        data: {
-          status: "error",
-          errorMessage:
-            error instanceof Error ? error.message : "Unknown error occurred",
-        },
-      });
+      try {
+        // Save the error so the user knows what went wrong.
+        await prisma.chapter.update({
+          where: { id: chapterId },
+          data: {
+            status: "error",
+            errorMessage: message,
+          },
+        });
+      } catch (persistError) {
+        console.error(
+          "Failed to persist translation error status:",
+          persistError
+        );
+      }
     }
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Translation failed",
+        error: message,
       },
       { status: 500 }
     );

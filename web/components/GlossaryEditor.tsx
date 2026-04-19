@@ -32,6 +32,8 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [confirmingPage, setConfirmingPage] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
 
   const fetchEntries = useCallback(async (targetPage?: number) => {
     const p = targetPage ?? page;
@@ -80,7 +82,8 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
     await fetchEntries();
   }
 
-  async function handleConfirmAll() {
+  async function handleConfirmPage() {
+    setConfirmingPage(true);
     const unconfirmed = entries.filter((e) => !e.isConfirmed);
     await Promise.all(
       unconfirmed.map((entry) =>
@@ -91,6 +94,18 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
         })
       )
     );
+    setConfirmingPage(false);
+    await fetchEntries();
+  }
+
+  async function handleConfirmAll() {
+    setConfirmingAll(true);
+    await fetch(`/api/glossary/${novelId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "confirmAll" }),
+    });
+    setConfirmingAll(false);
     await fetchEntries();
   }
 
@@ -140,12 +155,22 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
       {unconfirmedCount > 0 && (
         <div className="flex items-center justify-between rounded border border-[#5a4a00] bg-[#3a2e00] px-3 py-2 text-sm text-gold">
           <span>{unconfirmedCount} new term{unconfirmedCount > 1 ? "s" : ""} detected — review below</span>
-          <button
-            onClick={handleConfirmAll}
-            className="text-xs text-green-500 hover:underline font-medium"
-          >
-            Confirm All
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleConfirmPage}
+              disabled={confirmingPage || confirmingAll}
+              className="text-xs text-green-500 hover:underline font-medium disabled:opacity-50"
+            >
+              {confirmingPage ? "Confirming..." : "Confirm Page"}
+            </button>
+            <button
+              onClick={handleConfirmAll}
+              disabled={confirmingPage || confirmingAll}
+              className="text-xs text-green-500 hover:underline font-medium disabled:opacity-50"
+            >
+              {confirmingAll ? "Confirming..." : "Confirm All Entries"}
+            </button>
+          </div>
         </div>
       )}
 

@@ -22,6 +22,7 @@ model Novel {
   updatedAt      DateTime        @updatedAt
   chapters       Chapter[]
   glossary       GlossaryEntry[]
+  glossaryScans  GlossaryScan[]
 
   @@unique([site, seriesId])
 }
@@ -41,6 +42,7 @@ model Chapter {
   errorMessage   String?
   translatedAt   DateTime?
   createdAt      DateTime  @default(now())
+  glossaryScans  GlossaryScan[]
 
   @@unique([novelId, chapterId])
 }
@@ -58,6 +60,17 @@ model GlossaryEntry {
   createdAt    DateTime @default(now())
 
   @@unique([novelId, original])
+}
+
+model GlossaryScan {
+  id        String   @id @default(cuid())
+  novelId   String
+  novel     Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  chapterId String
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([novelId, chapterId])
 }
 
 model Settings {
