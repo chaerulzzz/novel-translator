@@ -82,7 +82,7 @@ Friends open the URL in their browser. For Kakao Page or blocked sites, they als
 
 ## Cost
 
-With DeepSeek V3.2, translating 100 chapters per month costs approximately $0.03. Yes, three cents.
+With DeepSeek V4 Flash, translation remains low cost. Check the current DeepSeek API pricing page for exact rates.
 
 ## Documentation
 

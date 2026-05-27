@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { normalizeProviderModel } from "@/lib/ai-models";
 import { translate, type TranslationConfig } from "@/lib/translator";
 
 function detectLanguage(text: string): string {
@@ -110,9 +111,14 @@ export async function POST(request: NextRequest) {
     data: { status: "translating" },
   });
 
+  const normalizedModel = normalizeProviderModel(
+    settings.aiProvider,
+    settings.aiModel
+  );
+
   const config: TranslationConfig = {
     provider: settings.aiProvider as "deepseek" | "anthropic" | "openai",
-    model: settings.aiModel,
+    model: normalizedModel,
     apiKey,
     temperature: settings.temperature,
     systemPrompt: settings.systemPrompt,
@@ -155,6 +161,10 @@ export async function POST(request: NextRequest) {
       config
     );
 
+    if (!result.translatedText.trim()) {
+      throw new Error("AI returned an empty translation. Please retry.");
+    }
+
     if (request.signal.aborted || chapterSettled) {
       throw new Error(ABORT_ERROR_MESSAGE);
     }
@@ -164,7 +174,7 @@ export async function POST(request: NextRequest) {
       where: { id: chapterId },
       data: {
         translatedText: result.translatedText,
-        modelUsed: settings.aiModel,
+        modelUsed: normalizedModel,
         status: "done",
         translatedAt: new Date(),
         errorMessage: null,

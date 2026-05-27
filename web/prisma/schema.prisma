@@ -36,7 +36,7 @@ model Chapter {
   title          String?
   originalText   String    // Full Korean/Japanese text
   translatedText String?   // Full English translation
-  modelUsed      String?   // "deepseek-chat", "claude-sonnet-4-6", etc.
+  modelUsed      String?   // "deepseek-v4-flash", "claude-sonnet-4-6", etc.
   temperature    Float     @default(0.7)
   status         String    @default("pending") // pending | translating | done | error
   errorMessage   String?
@@ -76,7 +76,7 @@ model GlossaryScan {
 model Settings {
   id           String  @id @default("default")
   aiProvider   String  @default("deepseek")    // deepseek | anthropic | openai
-  aiModel      String  @default("deepseek-chat")
+  aiModel      String  @default("deepseek-v4-flash")
   temperature  Float   @default(0.7)
   deepseekKey  String?
   anthropicKey String?

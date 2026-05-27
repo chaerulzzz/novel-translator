@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { normalizeProviderModel } from "@/lib/ai-models";
 import {
   translate,
   type GlossaryEntry as TranslationGlossaryEntry,
@@ -247,7 +248,7 @@ async function loadTranslationConfig(): Promise<TranslationConfig> {
 
   return {
     provider,
-    model: settings.aiModel,
+    model: normalizeProviderModel(provider, settings.aiModel),
     apiKey,
     temperature: settings.temperature,
     systemPrompt: settings.systemPrompt,

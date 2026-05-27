@@ -21,7 +21,7 @@ type EnvKeys = {
 
 const DEFAULTS: SettingsForm = {
   aiProvider: "deepseek",
-  aiModel: "deepseek-chat",
+  aiModel: "deepseek-v4-flash",
   temperature: 0.7,
   deepseekKey: "",
   anthropicKey: "",
@@ -147,7 +147,7 @@ export default function SettingsPage() {
             type="text"
             value={form.aiModel}
             onChange={(e) => setForm({ ...form, aiModel: e.target.value })}
-            placeholder="deepseek-chat"
+            placeholder="deepseek-v4-flash"
             className={inputClass}
           />
         </Field>

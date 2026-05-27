@@ -2,6 +2,7 @@
 // Supports DeepSeek and OpenAI (same API format) and Anthropic (native SDK).
 
 import Anthropic from "@anthropic-ai/sdk";
+import { normalizeProviderModel } from "@/lib/ai-models";
 
 export interface TranslationConfig {
   provider: "deepseek" | "anthropic" | "openai";
@@ -64,10 +65,12 @@ function buildUserMessage(
   }
 
   parts.push(
-    `After translating, you MUST return any NEW character names, place names, titles, organizations, or important terms you found that are NOT already in the glossary above.\nReturn the glossary suggestions as JSON at the very end of your response using EXACTLY this marker format:\n###GLOSSARY_SUGGESTIONS###\n[{"original": "...", "translated": "...", "type": "character", "description": "..."}]\n###END_GLOSSARY_SUGGESTIONS###\nIf there are no new terms, still include the markers and return an empty JSON array: [].`
+    `Translate the following ${langName} text to English. Your response must start with the translated chapter text. Do not put glossary JSON before the translation:\n\n${text}`
   );
 
-  parts.push(`Translate the following ${langName} text to English:\n\n${text}`);
+  parts.push(
+    `At the very end, after the full translation, return any NEW character names, place names, titles, organizations, or important terms you found that are NOT already in the glossary above.\nReturn the glossary suggestions as JSON using EXACTLY this marker format:\n###GLOSSARY_SUGGESTIONS###\n[{"original": "...", "translated": "...", "type": "character", "description": "..."}]\n###END_GLOSSARY_SUGGESTIONS###\nIf there are no new terms, still include the markers and return an empty JSON array: [].`
+  );
 
   return parts.join("\n\n");
 }
@@ -109,7 +112,7 @@ async function callOpenAICompatible(
       Authorization: `Bearer ${config.apiKey}`,
     },
     body: JSON.stringify({
-      model: config.model,
+      model: normalizeProviderModel(config.provider, config.model),
       temperature: config.temperature,
       messages: [
         { role: "system", content: config.systemPrompt },
@@ -162,6 +165,9 @@ function parseResponse(rawResponse: string): TranslationResult {
   }
 
   const translatedText = rawResponse.slice(0, startIndex).trim();
+  if (!translatedText) {
+    throw new Error("AI response did not include translated chapter text. Please retry.");
+  }
   const afterStart = rawResponse.slice(startIndex + startMarker.length);
   const endIndex = afterStart.indexOf(endMarker);
   const jsonBlock =
