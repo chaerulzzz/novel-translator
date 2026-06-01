@@ -2,6 +2,7 @@
 // Supports DeepSeek and OpenAI (same API format) and Anthropic (native SDK).
 
 import Anthropic from "@anthropic-ai/sdk";
+import { normalizeProviderModel } from "@/lib/ai-models";
 
 export interface TranslationConfig {
   provider: "deepseek" | "anthropic" | "openai";
@@ -15,12 +16,21 @@ export interface GlossaryEntry {
   original: string;
   translated: string;
   type: string;
+  description?: string | null;
 }
 
 export interface TranslationResult {
   translatedText: string;
   glossarySuggestions: GlossaryEntry[];
 }
+
+type ChatCompletionResponse = {
+  choices?: Array<{
+    message?: {
+      content?: unknown;
+    };
+  }>;
+};
 
 const PROVIDER_ENDPOINTS: Record<string, string> = {
   deepseek: "https://api.deepseek.com/v1/chat/completions",
@@ -45,16 +55,22 @@ function buildUserMessage(
 
   if (glossary.length > 0) {
     const glossaryLines = glossary
-      .map((g) => `- ${g.original} → ${g.translated} (${g.type})`)
+      .map((g) =>
+        g.description?.trim()
+          ? `- ${g.original} → ${g.translated} (${g.type}) — ${g.description.trim()}`
+          : `- ${g.original} → ${g.translated} (${g.type})`
+      )
       .join("\n");
     parts.push(`Use these translations consistently:\n${glossaryLines}`);
   }
 
   parts.push(
-    `After translating, return any NEW character names, place names, or important terms you found that are NOT already in the glossary above. Return them as JSON at the end of your response:\n###GLOSSARY_SUGGESTIONS###\n[{"original": "...", "translated": "...", "type": "character"}]\n###END_GLOSSARY_SUGGESTIONS###\nIf there are no new terms, omit this block entirely.`
+    `Translate the following ${langName} text to English. Your response must start with the translated chapter text. Do not put glossary JSON before the translation:\n\n${text}`
   );
 
-  parts.push(`Translate the following ${langName} text to English:\n\n${text}`);
+  parts.push(
+    `At the very end, after the full translation, return any NEW character names, place names, titles, organizations, or important terms you found that are NOT already in the glossary above.\nReturn the glossary suggestions as JSON using EXACTLY this marker format:\n###GLOSSARY_SUGGESTIONS###\n[{"original": "...", "translated": "...", "type": "character", "description": "..."}]\n###END_GLOSSARY_SUGGESTIONS###\nIf there are no new terms, still include the markers and return an empty JSON array: [].`
+  );
 
   return parts.join("\n\n");
 }
@@ -96,7 +112,7 @@ async function callOpenAICompatible(
       Authorization: `Bearer ${config.apiKey}`,
     },
     body: JSON.stringify({
-      model: config.model,
+      model: normalizeProviderModel(config.provider, config.model),
       temperature: config.temperature,
       messages: [
         { role: "system", content: config.systemPrompt },
@@ -107,13 +123,28 @@ async function callOpenAICompatible(
 
   if (!response.ok) {
     const errorText = await response.text();
+    const details =
+      errorText.trim() || "Provider returned an empty error response.";
     throw new Error(
-      `${config.provider} API error ${response.status}: ${errorText}`
+      `${config.provider} API error ${response.status}: ${details}`
     );
   }
 
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
+  const responseText = await response.text();
+  if (!responseText.trim()) {
+    throw new Error(`${config.provider} API returned an empty response body.`);
+  }
+
+  let data: ChatCompletionResponse;
+  try {
+    data = JSON.parse(responseText) as ChatCompletionResponse;
+  } catch {
+    throw new Error(
+      `${config.provider} API returned a non-JSON response: ${responseText.slice(0, 500)}`
+    );
+  }
+
+  const content = data.choices?.[0]?.message?.content;
   if (typeof content !== "string") {
     throw new Error(
       `Unexpected response format from ${config.provider}: ${JSON.stringify(data)}`
@@ -134,6 +165,9 @@ function parseResponse(rawResponse: string): TranslationResult {
   }
 
   const translatedText = rawResponse.slice(0, startIndex).trim();
+  if (!translatedText) {
+    throw new Error("AI response did not include translated chapter text. Please retry.");
+  }
   const afterStart = rawResponse.slice(startIndex + startMarker.length);
   const endIndex = afterStart.indexOf(endMarker);
   const jsonBlock =
@@ -143,12 +177,15 @@ function parseResponse(rawResponse: string): TranslationResult {
 
   let glossarySuggestions: GlossaryEntry[] = [];
   try {
-    const parsed = JSON.parse(jsonBlock);
+    const parsed = JSON.parse(cleanGlossaryJsonBlock(jsonBlock));
     if (Array.isArray(parsed)) {
       glossarySuggestions = parsed.filter(
         (item) =>
           typeof item.original === "string" &&
-          typeof item.translated === "string"
+          typeof item.translated === "string" &&
+          (item.description === undefined ||
+            item.description === null ||
+            typeof item.description === "string")
       );
     }
   } catch {
@@ -157,6 +194,86 @@ function parseResponse(rawResponse: string): TranslationResult {
   }
 
   return { translatedText, glossarySuggestions };
+}
+
+function cleanGlossaryJsonBlock(jsonBlock: string): string {
+  let cleaned = jsonBlock.trim();
+
+  if (cleaned.startsWith("```")) {
+    cleaned = cleaned
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+  }
+
+  const firstArray = cleaned.indexOf("[");
+  const lastArray = cleaned.lastIndexOf("]");
+  if (firstArray !== -1 && lastArray !== -1 && lastArray > firstArray) {
+    return cleaned.slice(firstArray, lastArray + 1);
+  }
+
+  return cleaned;
+}
+
+function parseGlossaryArray(rawResponse: string): GlossaryEntry[] {
+  try {
+    const parsed = JSON.parse(cleanGlossaryJsonBlock(rawResponse));
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter(
+      (item) =>
+        typeof item.original === "string" &&
+        typeof item.translated === "string" &&
+        item.original.trim().length > 0 &&
+        item.translated.trim().length > 0 &&
+        (item.description === undefined ||
+          item.description === null ||
+          typeof item.description === "string")
+    );
+  } catch {
+    console.warn("Failed to parse extracted glossary JSON:", rawResponse);
+    return [];
+  }
+}
+
+export async function extractGlossarySuggestions(
+  originalText: string,
+  translatedText: string,
+  sourceLanguage: string,
+  existingGlossary: GlossaryEntry[],
+  config: TranslationConfig
+): Promise<GlossaryEntry[]> {
+  const langName = LANGUAGE_NAMES[sourceLanguage] ?? sourceLanguage;
+  const existing =
+    existingGlossary.length > 0
+      ? existingGlossary
+          .map((g) => `- ${g.original} → ${g.translated} (${g.type})`)
+          .join("\n")
+      : "None";
+
+  const userMessage = [
+    `Extract glossary entries from this saved ${langName} novel chapter and its English translation.`,
+    "Return important recurring character names, place names, titles, organizations, and special terms.",
+    "Do not include common nouns, generic phrases, chapter genre labels, or ordinary dialogue phrases.",
+    "Use the source text for `original` and the English translation for `translated`.",
+    `Existing glossary entries to skip:\n${existing}`,
+    'Return ONLY a valid JSON array like: [{"original":"...","translated":"...","type":"character","description":"..."}]',
+    "If there are no useful terms, return [].",
+    `SOURCE TEXT:\n${originalText}`,
+    `ENGLISH TRANSLATION:\n${translatedText}`,
+  ].join("\n\n");
+
+  let rawResponse: string;
+
+  if (config.provider === "deepseek" || config.provider === "openai") {
+    rawResponse = await callOpenAICompatible(userMessage, config);
+  } else if (config.provider === "anthropic") {
+    rawResponse = await callAnthropic(userMessage, config);
+  } else {
+    throw new Error(`Unknown provider: "${config.provider}". Use "deepseek", "openai", or "anthropic".`);
+  }
+
+  return parseGlossaryArray(rawResponse);
 }
 
 // Main translation function. Call this from the API route.

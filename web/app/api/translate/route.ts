@@ -6,7 +6,25 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { normalizeProviderModel } from "@/lib/ai-models";
 import { translate, type TranslationConfig } from "@/lib/translator";
+
+function detectLanguage(text: string): string {
+  const sample = text.slice(0, 2000);
+  let ko = 0, ja = 0, zh = 0;
+
+  for (const char of sample) {
+    const code = char.charCodeAt(0);
+    if ((code >= 0xAC00 && code <= 0xD7AF) || (code >= 0x1100 && code <= 0x11FF)) ko++;
+    if ((code >= 0x3040 && code <= 0x309F) || (code >= 0x30A0 && code <= 0x30FF)) ja++;
+    if (code >= 0x4E00 && code <= 0x9FFF) zh++;
+  }
+
+  if (ko > ja && ko > zh) return "ko";
+  if (ja > 0) return "ja";
+  if (zh > 0) return "zh";
+  return "en";
+}
 
 export async function POST(request: NextRequest) {
   let chapterId: string;
@@ -82,8 +100,10 @@ export async function POST(request: NextRequest) {
   // be re-injected as instructions until the user reviews them.
   const glossaryEntries = await prisma.glossaryEntry.findMany({
     where: { novelId: chapter.novelId, isConfirmed: true },
-    select: { original: true, translated: true, type: true },
+    select: { original: true, translated: true, type: true, description: true },
   });
+
+  const ABORT_ERROR_MESSAGE = "Translation request was interrupted. Please retry.";
 
   // Mark the chapter as translating so the UI can show a spinner.
   await prisma.chapter.update({
@@ -91,33 +111,76 @@ export async function POST(request: NextRequest) {
     data: { status: "translating" },
   });
 
+  const normalizedModel = normalizeProviderModel(
+    settings.aiProvider,
+    settings.aiModel
+  );
+
   const config: TranslationConfig = {
     provider: settings.aiProvider as "deepseek" | "anthropic" | "openai",
-    model: settings.aiModel,
+    model: normalizedModel,
     apiKey,
     temperature: settings.temperature,
     systemPrompt: settings.systemPrompt,
   };
 
+  let chapterSettled = false;
+
+  const markInterrupted = async () => {
+    if (chapterSettled) return;
+    chapterSettled = true;
+
+    await prisma.chapter.update({
+      where: { id: chapterId },
+      data: {
+        status: "error",
+        errorMessage: ABORT_ERROR_MESSAGE,
+      },
+    });
+  };
+
+  const onAbort = () => {
+    // Fire-and-forget because abort can happen while request teardown is in progress.
+    void markInterrupted().catch(() => {
+      // Ignore teardown-time write failures; normal catch path handles active requests.
+    });
+  };
+
+  request.signal.addEventListener("abort", onAbort, { once: true });
+
   try {
+    const sourceLanguage =
+      chapter.novel.sourceLanguage === "auto"
+        ? detectLanguage(chapter.originalText)
+        : chapter.novel.sourceLanguage;
+
     const result = await translate(
       chapter.originalText,
-      chapter.novel.sourceLanguage,
+      sourceLanguage,
       glossaryEntries,
       config
     );
+
+    if (!result.translatedText.trim()) {
+      throw new Error("AI returned an empty translation. Please retry.");
+    }
+
+    if (request.signal.aborted || chapterSettled) {
+      throw new Error(ABORT_ERROR_MESSAGE);
+    }
 
     // Save the translation result.
     const updatedChapter = await prisma.chapter.update({
       where: { id: chapterId },
       data: {
         translatedText: result.translatedText,
-        modelUsed: settings.aiModel,
+        modelUsed: normalizedModel,
         status: "done",
         translatedAt: new Date(),
         errorMessage: null,
       },
     });
+    chapterSettled = true;
 
     // Save any new glossary suggestions as unconfirmed auto-detected entries.
     // We use upsert so re-translating won't duplicate existing terms.
@@ -136,6 +199,7 @@ export async function POST(request: NextRequest) {
               novelId: chapter.novelId,
               original: suggestion.original,
               translated: suggestion.translated,
+              description: suggestion.description?.trim() || null,
               type: suggestion.type ?? "other",
               isConfirmed: false,
               autoDetected: true,
@@ -150,22 +214,35 @@ export async function POST(request: NextRequest) {
       newGlossaryTerms: result.glossarySuggestions.length,
     });
   } catch (error) {
-    // Save the error so the user knows what went wrong.
-    await prisma.chapter.update({
-      where: { id: chapterId },
-      data: {
-        status: "error",
-        errorMessage:
-          error instanceof Error ? error.message : "Unknown error occurred",
-      },
-    });
+    const message = error instanceof Error ? error.message : "Translation failed";
+
+    if (!chapterSettled) {
+      chapterSettled = true;
+
+      try {
+        // Save the error so the user knows what went wrong.
+        await prisma.chapter.update({
+          where: { id: chapterId },
+          data: {
+            status: "error",
+            errorMessage: message,
+          },
+        });
+      } catch (persistError) {
+        console.error(
+          "Failed to persist translation error status:",
+          persistError
+        );
+      }
+    }
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Translation failed",
+        error: message,
       },
       { status: 500 }
     );
+  } finally {
+    request.signal.removeEventListener("abort", onAbort);
   }
 }

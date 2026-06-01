@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import RetranslateButton from "@/components/RetranslateButton";
 import FetchNextChapterButton from "@/components/FetchNextChapterButton";
-import ChapterBody from "@/components/ChapterBody";
+import ChapterView from "@/components/ChapterView";
 
 export default async function ChapterPage({
   params,
@@ -70,13 +70,17 @@ export default async function ChapterPage({
         </div>
       )}
 
-      {/* Chapter body */}
+      {/* Chapter body + navigation */}
       {chapter.translatedText ? (
-        <ChapterBody
+        <ChapterView
           translatedText={chapter.translatedText}
           chapterId={chapterId}
+          chapterTitle={chapter.title ?? `Chapter ${chapter.chapterId}`}
           chapterIndex={currentIndex + 1}
           totalChapters={allChapters.length}
+          novelId={novelId}
+          prevChapter={prevChapter}
+          nextChapter={nextChapter}
         />
       ) : (
         <p className="text-dim">No translated text available.</p>
@@ -90,40 +94,6 @@ export default async function ChapterPage({
           seriesId={chapter.novel.seriesId}
           currentChapterId={chapter.chapterId}
         />
-      </div>
-
-      {/* Prev / Next navigation */}
-      <div className="flex items-center justify-between border-t border-line pt-6 pb-2">
-        <div>
-          {prevChapter && prevChapter.status === "done" ? (
-            <Link
-              href={`/novel/${novelId}/chapter/${prevChapter.id}`}
-              className="text-sm text-dim hover:text-bright transition-colors"
-            >
-              ← {prevChapter.title ?? `Chapter ${prevChapter.chapterId}`}
-            </Link>
-          ) : (
-            <span className="text-sm text-dim opacity-30">← Previous</span>
-          )}
-        </div>
-        <Link
-          href={`/novel/${novelId}`}
-          className="text-xs text-dim hover:text-bright transition-colors"
-        >
-          Chapter list
-        </Link>
-        <div>
-          {nextChapter && nextChapter.status === "done" ? (
-            <Link
-              href={`/novel/${novelId}/chapter/${nextChapter.id}`}
-              className="text-sm text-dim hover:text-bright transition-colors"
-            >
-              {nextChapter.title ?? `Chapter ${nextChapter.chapterId}`} →
-            </Link>
-          ) : (
-            <span className="text-sm text-dim opacity-30">Next →</span>
-          )}
-        </div>
       </div>
     </div>
   );

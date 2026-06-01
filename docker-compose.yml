@@ -1,0 +1,18 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - "3000:3000"
+    volumes:
+      - novel-data:/app/data
+    environment:
+      - DATABASE_URL=file:./data/novel-translator.db
+      - NODE_ENV=production
+      # Optional: set API keys here instead of in the web UI
+      # - DEEPSEEK_API_KEY=sk-...
+      # - ANTHROPIC_API_KEY=sk-ant-...
+      # - OPENAI_API_KEY=sk-...
+    restart: unless-stopped
+
+volumes:
+  novel-data:

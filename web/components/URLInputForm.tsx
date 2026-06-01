@@ -47,6 +47,59 @@ function parseChapterNumber(title: string): number | null {
   return anyNum ? parseInt(anyNum[0], 10) : null;
 }
 
+async function readJsonResponse<T>(
+  response: Response,
+  fallback: string
+): Promise<T> {
+  const text = await response.text();
+
+  if (!text.trim()) {
+    const status = response.status
+      ? ` (${response.status}${response.statusText ? ` ${response.statusText}` : ""})`
+      : "";
+    throw new Error(`${fallback}${status}`);
+  }
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    const status = response.status
+      ? ` (${response.status}${response.statusText ? ` ${response.statusText}` : ""})`
+      : "";
+    throw new Error(`${fallback}${status}`);
+  }
+}
+
+async function readResponseError(
+  response: Response,
+  fallback: string
+): Promise<string> {
+  const text = await response.text();
+  if (!text.trim()) return fallback;
+
+  try {
+    const data = JSON.parse(text) as { error?: unknown };
+    return typeof data.error === "string" && data.error.trim()
+      ? data.error
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function appendExtractionTrigger(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.hash = parsed.hash
+      ? `${parsed.hash}&_nt_extract=1`
+      : "_nt_extract";
+    return parsed.toString();
+  } catch {
+    const separator = rawUrl.includes("#") ? "&_nt_extract=1" : "#_nt_extract";
+    return rawUrl + separator;
+  }
+}
+
 export default function URLInputForm() {
   const router = useRouter();
   const [url, setUrl] = useState("");
@@ -63,7 +116,15 @@ export default function URLInputForm() {
       const extractRes = await fetch(
         `/api/extract?url=${encodeURIComponent(url)}`
       );
-      const extractData = await extractRes.json();
+      const extractData = await readJsonResponse<{
+        error?: string;
+        needsExtension?: boolean;
+        site: string;
+        seriesId: string;
+        chapterId: string;
+        text: string;
+        sourceLanguage: string;
+      }>(extractRes, "Failed to extract text");
 
       // Site needs the Chrome extension (Kakao Page, or 403-blocked sites)
       if (!extractRes.ok && extractData.needsExtension) {
@@ -122,7 +183,10 @@ export default function URLInputForm() {
     // Check if novel already exists
     const novelsRes = await fetch("/api/novels");
     const novels: { id: string; site: string; seriesId: string }[] =
-      await novelsRes.json();
+      await readJsonResponse(
+        novelsRes,
+        "Failed to load novels"
+      );
     const existing = novels.find(
       (n) => n.site === site && n.seriesId === seriesId
     );
@@ -132,8 +196,7 @@ export default function URLInputForm() {
     if (site === "kakaopage") {
       window.open(rawUrl, "_blank");
     } else {
-      const separator = rawUrl.includes("#") ? "_nt_extract" : "#_nt_extract";
-      window.open(rawUrl + separator, "_blank");
+      window.open(appendExtractionTrigger(rawUrl), "_blank", "noopener,noreferrer");
     }
 
     setStep({
@@ -157,7 +220,8 @@ export default function URLInputForm() {
       return;
     }
 
-    const { text, title } = result;
+    const { text, title, sourceLanguage: detectedSourceLanguage } = result;
+    const finalSourceLanguage = detectedSourceLanguage ?? sourceLanguage;
 
     if (existing) {
       await translateAndNavigate(existing.id, chapterId, text, title);
@@ -169,7 +233,7 @@ export default function URLInputForm() {
         site,
         chapterId,
         text,
-        sourceLanguage,
+        sourceLanguage: finalSourceLanguage,
         title,
       });
     }
@@ -183,7 +247,7 @@ export default function URLInputForm() {
     seriesId: string,
     chapterId: string,
     timeoutMs: number
-  ): Promise<{ text: string; title: string | null } | null> {
+  ): Promise<{ text: string; title: string | null; sourceLanguage: string | null } | null> {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
@@ -192,8 +256,20 @@ export default function URLInputForm() {
         const res = await fetch(
           `/api/receive-text?site=${site}&seriesId=${encodeURIComponent(seriesId)}&chapterId=${encodeURIComponent(chapterId)}`
         );
-        const data = await res.json();
-        if (data.ready && data.text) return { text: data.text as string, title: data.title ?? null };
+        const data = await readJsonResponse<{
+          ready?: boolean;
+          text?: string;
+          title?: string | null;
+          sourceLanguage?: string | null;
+        }>(res, "Failed to read extension result");
+
+        if (data.ready && data.text) {
+          return {
+            text: data.text as string,
+            title: data.title ?? null,
+            sourceLanguage: typeof data.sourceLanguage === "string" ? data.sourceLanguage : null,
+          };
+        }
       } catch {
         // ignore transient fetch errors during polling
       }
@@ -211,7 +287,10 @@ export default function URLInputForm() {
   ) {
     const novelsRes = await fetch("/api/novels");
     const novels: { id: string; site: string; seriesId: string }[] =
-      await novelsRes.json();
+      await readJsonResponse(
+        novelsRes,
+        "Failed to load novels"
+      );
     const existing = novels.find(
       (n) => n.site === site && n.seriesId === seriesId
     );
@@ -236,7 +315,10 @@ export default function URLInputForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: novelName, site, seriesId, sourceLanguage }),
       });
-      const novel = await novelRes.json();
+      const novel = await readJsonResponse<{ id: string; error?: string }>(
+        novelRes,
+        "Failed to create novel"
+      );
       if (!novelRes.ok) throw new Error(novel.error || "Failed to create novel");
 
       await translateAndNavigate(novel.id, chapterId, text, title);
@@ -258,7 +340,10 @@ export default function URLInputForm() {
 
     const chaptersRes = await fetch(`/api/chapters?novelId=${novelId}`);
     const chapters: { id: string; chapterId: string; status: string }[] =
-      await chaptersRes.json();
+      await readJsonResponse(
+        chaptersRes,
+        "Failed to load chapters"
+      );
     let chapter = chapters.find((c) => c.chapterId === chapterId);
 
     if (!chapter) {
@@ -271,7 +356,13 @@ export default function URLInputForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ novelId, chapterId, originalText: text, title, chapterNumber }),
       });
-      const created = await createRes.json();
+      const created = await readJsonResponse<{
+        id: string;
+        chapterId: string;
+        status: string;
+        error?: string;
+      }>(createRes, "Failed to save chapter");
+
       if (!createRes.ok)
         throw new Error(created.error || "Failed to save chapter");
       chapter = created;
@@ -289,9 +380,10 @@ export default function URLInputForm() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chapterId: chapter!.id }),
     });
-    const translateData = await translateRes.json();
-    if (!translateRes.ok)
-      throw new Error(translateData.error || "Translation failed");
+    if (!translateRes.ok) {
+      const message = await readResponseError(translateRes, "Translation failed");
+      throw new Error(message);
+    }
 
     router.push(`/novel/${novelId}/chapter/${chapter!.id}`);
   }

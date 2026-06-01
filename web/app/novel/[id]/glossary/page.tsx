@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GlossaryEditor } from "@/components/GlossaryEditor";
+import { ExtractGlossaryButton } from "@/components/ExtractGlossaryButton";
 
 export default async function GlossaryPage({
   params,
@@ -34,6 +35,8 @@ export default async function GlossaryPage({
           Glossary ({totalEntries})
         </h1>
       </div>
+
+      <ExtractGlossaryButton novelId={novelId} />
 
       <GlossaryEditor novelId={novelId} />
     </div>

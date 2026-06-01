@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import URLInputForm from "@/components/URLInputForm";
+import { EpubImportForm } from "@/components/EpubImportForm";
+
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const novels = await prisma.novel.findMany({
@@ -15,6 +18,13 @@ export default async function HomePage() {
           Translate a chapter
         </h2>
         <URLInputForm />
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-xs font-semibold text-dim uppercase tracking-widest">
+          Import an EPUB
+        </h2>
+        <EpubImportForm />
       </section>
 
       <section>

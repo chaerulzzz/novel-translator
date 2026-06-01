@@ -32,6 +32,8 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [confirmingPage, setConfirmingPage] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
 
   const fetchEntries = useCallback(async (targetPage?: number) => {
     const p = targetPage ?? page;
@@ -80,7 +82,8 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
     await fetchEntries();
   }
 
-  async function handleConfirmAll() {
+  async function handleConfirmPage() {
+    setConfirmingPage(true);
     const unconfirmed = entries.filter((e) => !e.isConfirmed);
     await Promise.all(
       unconfirmed.map((entry) =>
@@ -91,6 +94,18 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
         })
       )
     );
+    setConfirmingPage(false);
+    await fetchEntries();
+  }
+
+  async function handleConfirmAll() {
+    setConfirmingAll(true);
+    await fetch(`/api/glossary/${novelId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "confirmAll" }),
+    });
+    setConfirmingAll(false);
     await fetchEntries();
   }
 
@@ -123,6 +138,7 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
     "rounded border border-line bg-hover px-2 py-1 text-sm text-bright placeholder-dim focus:outline-none focus:border-dim transition-colors";
 
   if (loading) return <p className="text-dim text-sm">Loading glossary…</p>;
+  const paginationItems = buildPaginationItems(page, totalPages);
 
   return (
     <div className="space-y-3">
@@ -139,12 +155,22 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
       {unconfirmedCount > 0 && (
         <div className="flex items-center justify-between rounded border border-[#5a4a00] bg-[#3a2e00] px-3 py-2 text-sm text-gold">
           <span>{unconfirmedCount} new term{unconfirmedCount > 1 ? "s" : ""} detected — review below</span>
-          <button
-            onClick={handleConfirmAll}
-            className="text-xs text-green-500 hover:underline font-medium"
-          >
-            Confirm All
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleConfirmPage}
+              disabled={confirmingPage || confirmingAll}
+              className="text-xs text-green-500 hover:underline font-medium disabled:opacity-50"
+            >
+              {confirmingPage ? "Confirming..." : "Confirm Page"}
+            </button>
+            <button
+              onClick={handleConfirmAll}
+              disabled={confirmingPage || confirmingAll}
+              className="text-xs text-green-500 hover:underline font-medium disabled:opacity-50"
+            >
+              {confirmingAll ? "Confirming..." : "Confirm All Entries"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -277,7 +303,7 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
           <button
             onClick={() => goToPage(page - 1)}
             disabled={page <= 1}
@@ -285,19 +311,29 @@ export function GlossaryEditor({ novelId }: { novelId: string }) {
           >
             ← Prev
           </button>
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <button
-              key={p}
-              onClick={() => goToPage(p)}
-              className={`rounded px-3 py-1.5 text-sm transition-colors ${
-                p === page
-                  ? "bg-accent text-white"
-                  : "border border-line text-dim hover:text-bright hover:bg-hover"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
+          {paginationItems.map((item, index) =>
+            item === "..." ? (
+              <span
+                key={`ellipsis-${index}`}
+                className="px-1 text-sm text-dim"
+                aria-hidden="true"
+              >
+                ...
+              </span>
+            ) : (
+              <button
+                key={`page-${item}`}
+                onClick={() => goToPage(item)}
+                className={`rounded px-3 py-1.5 text-sm transition-colors ${
+                  item === page
+                    ? "bg-accent text-white"
+                    : "border border-line text-dim hover:text-bright hover:bg-hover"
+                }`}
+              >
+                {item}
+              </button>
+            )
+          )}
           <button
             onClick={() => goToPage(page + 1)}
             disabled={page >= totalPages}
@@ -332,4 +368,46 @@ function ConfirmBadge({ confirmed }: { confirmed: boolean }) {
       unconfirmed
     </span>
   );
+}
+
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number
+): Array<number | "..."> {
+  if (totalPages <= 1) return [];
+
+  const safeCurrentPage = Math.min(Math.max(currentPage, 1), totalPages);
+  const pages = new Set<number>([
+    1,
+    totalPages,
+    safeCurrentPage - 1,
+    safeCurrentPage,
+    safeCurrentPage + 1,
+  ]);
+
+  if (safeCurrentPage <= 3) {
+    pages.add(2);
+    pages.add(3);
+    pages.add(4);
+  }
+
+  if (safeCurrentPage >= totalPages - 2) {
+    pages.add(totalPages - 1);
+    pages.add(totalPages - 2);
+    pages.add(totalPages - 3);
+  }
+
+  const sortedPages = [...pages]
+    .filter((page) => page >= 1 && page <= totalPages)
+    .sort((a, b) => a - b);
+
+  const items: Array<number | "..."> = [];
+  for (let i = 0; i < sortedPages.length; i++) {
+    if (i > 0 && sortedPages[i] - sortedPages[i - 1] > 1) {
+      items.push("...");
+    }
+    items.push(sortedPages[i]);
+  }
+
+  return items;
 }

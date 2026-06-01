@@ -3,6 +3,7 @@
 // and translates Chinese/Japanese titles via AI.
 
 import { prisma } from "@/lib/db";
+import { normalizeProviderModel } from "@/lib/ai-models";
 import Anthropic from "@anthropic-ai/sdk";
 
 const KOREAN_EPISODE_RE = /^(\d+)\s*[화회]$/;
@@ -143,7 +144,7 @@ async function callOpenAI(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model,
+      model: normalizeProviderModel(provider, model),
       temperature: 0.3,
       max_tokens: 100,
       messages: [{ role: "user", content: prompt }],

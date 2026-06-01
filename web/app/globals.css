@@ -19,3 +19,13 @@ body {
   color: #ebebeb;
   font-family: var(--font-geist-sans), Arial, sans-serif;
 }
+
+/* Hide native scrollbar on mobile — custom ScrollBar component replaces it */
+@media (max-width: 767px) {
+  body {
+    scrollbar-width: none; /* Firefox */
+  }
+  body::-webkit-scrollbar {
+    display: none; /* Chrome, Safari */
+  }
+}

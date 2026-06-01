@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import DeleteChapterButton from "@/components/DeleteChapterButton";
 import RetranslateButton from "@/components/RetranslateButton";
 import RetranslateAllButton from "@/components/RetranslateAllButton";
+import { PendingNavigationLink } from "@/components/PendingNavigationLink";
 
 const PAGE_SIZE = 20;
 
@@ -24,33 +25,35 @@ export default async function ChaptersPage({
 
   if (!novel) notFound();
 
-  const currentPage = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
-  const skip = (currentPage - 1) * PAGE_SIZE;
+  const requestedPage = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
+  const totalCount = await prisma.chapter.count({ where: { novelId } });
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+  const safeCurrentPage =
+    totalPages > 0 ? Math.min(requestedPage, totalPages) : 1;
+  const skip = (safeCurrentPage - 1) * PAGE_SIZE;
 
-  const [chapters, totalCount] = await Promise.all([
+  const [chapters, allChaptersForRetranslate] = await Promise.all([
     prisma.chapter.findMany({
       where: { novelId },
       orderBy: [{ chapterNumber: "asc" }, { chapterId: "asc" }],
       skip,
       take: PAGE_SIZE,
     }),
-    prisma.chapter.count({ where: { novelId } }),
+    // For RetranslateAllButton, we need all chapter IDs (lightweight query).
+    prisma.chapter.findMany({
+      where: { novelId },
+      orderBy: [{ chapterNumber: "asc" }, { chapterId: "asc" }],
+      select: {
+        id: true,
+        chapterId: true,
+        title: true,
+        status: true,
+        translatedAt: true,
+      },
+    }),
   ]);
 
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-
-  // For RetranslateAllButton, we need all chapter IDs (lightweight query)
-  const allChaptersForRetranslate = await prisma.chapter.findMany({
-    where: { novelId },
-    orderBy: [{ chapterNumber: "asc" }, { chapterId: "asc" }],
-    select: {
-      id: true,
-      chapterId: true,
-      title: true,
-      status: true,
-      translatedAt: true,
-    },
-  });
+  const paginationItems = buildPaginationItems(safeCurrentPage, totalPages);
 
   return (
     <div className="space-y-6">
@@ -125,36 +128,84 @@ export default async function ChaptersPage({
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
-          {currentPage > 1 && (
-            <Link
-              href={`/novel/${novelId}/chapters?page=${currentPage - 1}`}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {safeCurrentPage > 1 && (
+              <PendingNavigationLink
+                href={`/novel/${novelId}/chapters?page=${safeCurrentPage - 1}`}
+                className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
+                loadingLabel="Loading..."
+              >
+                ← Prev
+              </PendingNavigationLink>
+            )}
+            {paginationItems.map((item, index) =>
+              item === "..." ? (
+                <span
+                  key={`ellipsis-${index}`}
+                  className="px-1 text-sm text-dim"
+                  aria-hidden="true"
+                >
+                  ...
+                </span>
+              ) : item === safeCurrentPage ? (
+                <span
+                  key={`page-${item}`}
+                  className="rounded bg-accent px-3 py-1.5 text-sm text-white"
+                  aria-current="page"
+                >
+                  {item}
+                </span>
+              ) : (
+                <PendingNavigationLink
+                  key={`page-${item}`}
+                  href={`/novel/${novelId}/chapters?page=${item}`}
+                  className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
+                  loadingLabel="Loading..."
+                >
+                  {item}
+                </PendingNavigationLink>
+              )
+            )}
+            {safeCurrentPage < totalPages && (
+              <PendingNavigationLink
+                href={`/novel/${novelId}/chapters?page=${safeCurrentPage + 1}`}
+                className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
+                loadingLabel="Loading..."
+              >
+                Next →
+              </PendingNavigationLink>
+            )}
+          </div>
+
+          <form
+            method="get"
+            action={`/novel/${novelId}/chapters`}
+            className="flex flex-wrap items-center justify-center gap-2 text-sm"
+          >
+            <label htmlFor="chapter-page-input" className="text-dim">
+              Go to page
+            </label>
+            <input
+              id="chapter-page-input"
+              name="page"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={Math.max(totalPages, 1)}
+              defaultValue={safeCurrentPage}
+              className="w-20 rounded border border-line bg-base px-2 py-1.5 text-sm text-bright focus:border-dim focus:outline-none"
+            />
+            <button
+              type="submit"
               className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
             >
-              ← Prev
-            </Link>
-          )}
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <Link
-              key={p}
-              href={`/novel/${novelId}/chapters?page=${p}`}
-              className={`rounded px-3 py-1.5 text-sm transition-colors ${
-                p === currentPage
-                  ? "bg-accent text-white"
-                  : "border border-line text-dim hover:text-bright hover:bg-hover"
-              }`}
-            >
-              {p}
-            </Link>
-          ))}
-          {currentPage < totalPages && (
-            <Link
-              href={`/novel/${novelId}/chapters?page=${currentPage + 1}`}
-              className="rounded border border-line px-3 py-1.5 text-sm text-dim hover:text-bright hover:bg-hover transition-colors"
-            >
-              Next →
-            </Link>
-          )}
+              Go
+            </button>
+            <span className="text-xs text-dim">
+              1–{Math.max(totalPages, 1)}
+            </span>
+          </form>
         </div>
       )}
     </div>
@@ -175,4 +226,46 @@ function StatusBadge({ status }: { status: string }) {
       {status}
     </span>
   );
+}
+
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number
+): Array<number | "..."> {
+  if (totalPages <= 1) return [];
+
+  const safeCurrentPage = Math.min(Math.max(currentPage, 1), totalPages);
+  const pages = new Set<number>([
+    1,
+    totalPages,
+    safeCurrentPage - 1,
+    safeCurrentPage,
+    safeCurrentPage + 1,
+  ]);
+
+  if (safeCurrentPage <= 3) {
+    pages.add(2);
+    pages.add(3);
+    pages.add(4);
+  }
+
+  if (safeCurrentPage >= totalPages - 2) {
+    pages.add(totalPages - 1);
+    pages.add(totalPages - 2);
+    pages.add(totalPages - 3);
+  }
+
+  const sortedPages = [...pages]
+    .filter((page) => page >= 1 && page <= totalPages)
+    .sort((a, b) => a - b);
+
+  const items: Array<number | "..."> = [];
+  for (let i = 0; i < sortedPages.length; i++) {
+    if (i > 0 && sortedPages[i] - sortedPages[i - 1] > 1) {
+      items.push("...");
+    }
+    items.push(sortedPages[i]);
+  }
+
+  return items;
 }

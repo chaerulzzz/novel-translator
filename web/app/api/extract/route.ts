@@ -82,12 +82,26 @@ export async function GET(request: NextRequest) {
     const message =
       error instanceof Error ? error.message : "Failed to extract text";
 
-    // If a direct-fetch adapter got blocked (403/Cloudflare), suggest the extension
-    if (message.includes("403")) {
+    const lowerMessage = message.toLowerCase();
+    const shouldUseExtensionFallback =
+      message.includes("403") ||
+      lowerMessage.includes("forbidden") ||
+      (adapter.name === "generic" &&
+        (lowerMessage.includes("could not find readable text") ||
+          lowerMessage.includes("fetch failed") ||
+          lowerMessage.includes("network") ||
+          lowerMessage.includes("dns") ||
+          lowerMessage.includes("enotfound") ||
+          lowerMessage.includes("eai_again") ||
+          lowerMessage.includes("timeout") ||
+          lowerMessage.includes("etimedout")));
+
+    // If direct fetch is blocked or unavailable, suggest browser-extension extraction.
+    if (shouldUseExtensionFallback) {
       const { seriesId, chapterId } = adapter.parseUrl(url);
       return NextResponse.json(
         {
-          error: `This site blocked server-side access (403). The Chrome extension will be used to extract text from your browser instead.`,
+          error: `This site blocked or failed server-side access. The Chrome extension will be used to extract text from your browser instead.`,
           needsExtension: true,
           site: adapter.name,
           seriesId,

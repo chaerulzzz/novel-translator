@@ -11,14 +11,25 @@ export default defineContentScript({
   runAt: "document_idle",
 
   async main() {
-    // Only extract if triggered by the web app via hash
-    if (!location.hash.includes("_nt_extract")) return;
+    // Only extract if triggered by the web app via hash.
+    // Check both location.hash AND sessionStorage — Cloudflare and similar
+    // services can strip the hash via history.replaceState before this script
+    // runs. The early content script (generic-early.content.ts) captures the
+    // hash at document_start and saves it to sessionStorage.
+    const hasHashTrigger = location.hash.includes("_nt_extract");
+    const hasStorageTrigger = sessionStorage.getItem("_nt_extract") === "1";
+
+    if (!hasHashTrigger && !hasStorageTrigger) return;
+
+    // Clean up triggers
+    sessionStorage.removeItem("_nt_extract");
 
     console.log("[NovelTranslator] Generic extraction triggered");
 
-    // Clean up the trigger hash from the URL
-    const cleanHash = location.hash.replace(/_nt_extract/g, "").replace(/^#+$/, "");
-    history.replaceState(null, "", location.href.split("#")[0] + cleanHash);
+    if (hasHashTrigger) {
+      const cleanHash = location.hash.replace(/_nt_extract/g, "").replace(/^#+$/, "");
+      history.replaceState(null, "", location.href.split("#")[0] + cleanHash);
+    }
 
     // Wait for the page to fully render (some sites load content dynamically)
     await sleep(3000);
@@ -95,7 +106,8 @@ function extractText(): string | null {
   // Try common novel/article content selectors (most specific → least specific)
   const contentSelectors = [
     // Chinese novel sites (69shuba, biquge, etc.)
-    ".txtnav", "#TextContent", "#BookText", ".booktext", ".readcontent",
+    ".txtnav", "#TextContent", "#BookText", "#booktext", "#articlecontent",
+    ".booktext", ".articlecontent", ".readcontent",
     // General novel selectors
     ".chapter-content", ".chapter-text", ".novel-text", ".entry-content",
     ".post-content", ".story-content", ".text-content", "#chapter-content",
@@ -121,7 +133,7 @@ function extractParagraphs(container: Element, excludeSet: Set<Element>): string
   // Strategy 1: Look for <p> tags
   container.querySelectorAll("p").forEach((p) => {
     if (isInsideExcluded(p, excludeSet)) return;
-    const text = p.textContent?.trim();
+    const text = (p.textContent || "").replace(/\u00A0/g, " ").trim();
     if (text && text.length > 0) paragraphs.push(text);
   });
 

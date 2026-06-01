@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { DEFAULT_DEEPSEEK_MODEL, normalizeProviderModel } from "@/lib/ai-models";
 
 const DEFAULT_SYSTEM_PROMPT =
   "You are a professional novel translator. Translate the following Korean web novel to English. Use a formal, slightly elevated register appropriate for a fantasy noble setting — similar to 19th century literary English. Maintain distinct character voices: blunt characters speak curtly, refined characters speak smoothly. Inner monologue should feel natural and intimate. Do not add, embellish, or reinterpret — only translate and naturalize phrasing. Preserve sentence structure and paragraph breaks from the source where possible. Use the provided glossary for consistent character and term names.";
@@ -13,11 +14,24 @@ export async function GET() {
       create: {
         id: "default",
         aiProvider: "deepseek",
-        aiModel: "deepseek-chat",
+        aiModel: DEFAULT_DEEPSEEK_MODEL,
         temperature: 0.3,
         systemPrompt: DEFAULT_SYSTEM_PROMPT,
       },
     });
+
+    const normalizedModel = normalizeProviderModel(
+      settings.aiProvider,
+      settings.aiModel
+    );
+    if (normalizedModel !== settings.aiModel) {
+      const migrated = await prisma.settings.update({
+        where: { id: "default" },
+        data: { aiModel: normalizedModel },
+      });
+      return NextResponse.json(migrated);
+    }
+
     return NextResponse.json(settings);
   } catch {
     return NextResponse.json(
@@ -42,11 +56,16 @@ export async function PUT(request: NextRequest) {
       systemPrompt,
     } = body;
 
+    const normalizedModel =
+      typeof aiProvider === "string" && typeof aiModel === "string"
+        ? normalizeProviderModel(aiProvider, aiModel)
+        : aiModel;
+
     const settings = await prisma.settings.upsert({
       where: { id: "default" },
       update: {
         aiProvider,
-        aiModel,
+        aiModel: normalizedModel,
         temperature,
         deepseekKey,
         anthropicKey,
@@ -56,7 +75,7 @@ export async function PUT(request: NextRequest) {
       create: {
         id: "default",
         aiProvider: aiProvider ?? "deepseek",
-        aiModel: aiModel ?? "deepseek-chat",
+        aiModel: normalizedModel ?? DEFAULT_DEEPSEEK_MODEL,
         temperature: temperature ?? 0.7,
         deepseekKey,
         anthropicKey,

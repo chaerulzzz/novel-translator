@@ -22,6 +22,7 @@ model Novel {
   updatedAt      DateTime        @updatedAt
   chapters       Chapter[]
   glossary       GlossaryEntry[]
+  glossaryScans  GlossaryScan[]
 
   @@unique([site, seriesId])
 }
@@ -35,12 +36,13 @@ model Chapter {
   title          String?
   originalText   String    // Full Korean/Japanese text
   translatedText String?   // Full English translation
-  modelUsed      String?   // "deepseek-chat", "claude-sonnet-4-6", etc.
+  modelUsed      String?   // "deepseek-v4-flash", "claude-sonnet-4-6", etc.
   temperature    Float     @default(0.7)
   status         String    @default("pending") // pending | translating | done | error
   errorMessage   String?
   translatedAt   DateTime?
   createdAt      DateTime  @default(now())
+  glossaryScans  GlossaryScan[]
 
   @@unique([novelId, chapterId])
 }
@@ -51,6 +53,7 @@ model GlossaryEntry {
   novel        Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
   original     String   // "아넬리"
   translated   String   // "Anely"
+  description  String?  // Optional context/meaning for disambiguation
   type         String   @default("character") // character | place | term | title | other
   isConfirmed  Boolean  @default(false)
   autoDetected Boolean  @default(true)
@@ -59,10 +62,21 @@ model GlossaryEntry {
   @@unique([novelId, original])
 }
 
+model GlossaryScan {
+  id        String   @id @default(cuid())
+  novelId   String
+  novel     Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  chapterId String
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([novelId, chapterId])
+}
+
 model Settings {
   id           String  @id @default("default")
   aiProvider   String  @default("deepseek")    // deepseek | anthropic | openai
-  aiModel      String  @default("deepseek-chat")
+  aiModel      String  @default("deepseek-v4-flash")
   temperature  Float   @default(0.7)
   deepseekKey  String?
   anthropicKey String?
