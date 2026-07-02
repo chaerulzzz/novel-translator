@@ -46,11 +46,15 @@ export async function GET(request: NextRequest) {
   }
 
   if (adapter.needsExtension) {
+    const { seriesId, chapterId } = adapter.parseUrl(url);
     return NextResponse.json(
       {
         error: `${adapter.displayName} requires the Chrome extension for text extraction.`,
         needsExtension: true,
         site: adapter.name,
+        seriesId,
+        chapterId,
+        sourceLanguage: adapter.sourceLanguage,
       },
       { status: 400 }
     );

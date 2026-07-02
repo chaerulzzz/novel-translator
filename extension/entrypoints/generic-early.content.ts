@@ -12,6 +12,13 @@ export default defineContentScript({
   main() {
     if (location.hash.includes("_nt_extract")) {
       sessionStorage.setItem("_nt_extract", "1");
+
+      // Remove the trigger before page scripts inspect the hash. Some readers
+      // use hash state during initialization and can get stuck if they see it.
+      const cleanHash = location.hash
+        .replace(/_nt_extract/g, "")
+        .replace(/^#+$/, "");
+      history.replaceState(null, "", location.href.split("#")[0] + cleanHash);
     }
   },
 });

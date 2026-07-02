@@ -7,7 +7,15 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 
 export default defineContentScript({
   matches: ["*://*/*"],
-  excludeMatches: ["*://page.kakao.com/*"],
+  excludeMatches: [
+    "*://page.kakao.com/*",
+    "*://hetushu.com/*",
+    "*://www.hetushu.com/*",
+    "*://m.hetushu.com/*",
+    "*://hetubook.com/*",
+    "*://www.hetubook.com/*",
+    "*://m.hetubook.com/*",
+  ],
   runAt: "document_idle",
 
   async main() {

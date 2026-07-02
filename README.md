@@ -10,6 +10,26 @@ A personal web novel translation tool that translates Korean, Japanese, and Chin
 4. Read the translated chapter in a clean reader view with customizable font/spacing
 5. All translations are saved for later reading
 
+## Implemented Features
+
+| Feature | Description |
+|---------|-------------|
+| Multi-site import | Supports Syosetu direct fetch, Kakao Page extension extraction, and generic website extraction |
+| Chrome extension fallback | Extracts text from protected or blocked pages when server-side fetch is not enough |
+| EPUB import | Imports local EPUB files, including English EPUBs and Korean/Japanese EPUBs that need translation |
+| Automatic translation pipeline | Paste/import text, create chapters, translate, save, and open the reader flow |
+| Multi-model AI support | Supports DeepSeek, Anthropic Claude, and OpenAI through configurable settings |
+| Per-novel glossary | Auto-detected suggestions plus manual add, edit, confirm, delete, and bulk confirmation |
+| Manual glossary extraction | Scans existing chapters in controlled batches, ranges, or next-unscanned mode |
+| Reader experience | Clean reader view with configurable font size, font family, line height, and previous/next navigation |
+| Reading progress | Tracks last-read chapter per novel and shows continue-reading behavior |
+| Chapter management | Fetch next Syosetu chapter, retranslate chapters, retry failed chapters, and delete chapters |
+| Novel management | Novel list, detail page, saved chapters, status badges, and two-step delete confirmation |
+| Mobile-friendly UI | Responsive home, reader, novel detail, glossary, and EPUB import layouts |
+| Deployment support | Runs locally, with Apple Containers, Docker Compose, and Tailscale Funnel sharing |
+| Persistent SQLite storage | Uses Prisma 7 with SQLite so translations, glossaries, settings, and imports are saved |
+| Configurable extension server | Extension popup can target localhost or a remote/Tailscale server URL |
+
 ## Supported Sites
 
 | Site | Language | How it works |

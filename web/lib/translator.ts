@@ -24,6 +24,10 @@ export interface TranslationResult {
   glossarySuggestions: GlossaryEntry[];
 }
 
+export type TranslationValidationResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
 type ChatCompletionResponse = {
   choices?: Array<{
     message?: {
@@ -43,6 +47,103 @@ const LANGUAGE_NAMES: Record<string, string> = {
   zh: "Chinese",
   en: "English",
 };
+
+export const DEFAULT_SYSTEM_PROMPT =
+  "You are a professional novel translator. Translate the provided web novel text to natural, fluent English. Maintain the original tone, emotions, narrative style, and distinct character voices. Write as if this were originally written in English, avoiding stiff or literal phrasing. Do not add, embellish, summarize, or reinterpret the content. Preserve paragraph breaks where possible. Use the provided glossary for consistent character and term names.";
+
+const LEGACY_KOREAN_SYSTEM_PROMPT =
+  "You are a professional novel translator. Translate the following Korean web novel to English. Use a formal, slightly elevated register appropriate for a fantasy noble setting — similar to 19th century literary English. Maintain distinct character voices: blunt characters speak curtly, refined characters speak smoothly. Inner monologue should feel natural and intimate. Do not add, embellish, or reinterpret — only translate and naturalize phrasing. Preserve sentence structure and paragraph breaks from the source where possible. Use the provided glossary for consistent character and term names.";
+
+const SOURCE_LANGUAGE_SCRIPT_NAMES: Record<string, string> = {
+  ja: "Japanese",
+  ko: "Korean",
+  zh: "Chinese",
+};
+
+export function normalizeSystemPrompt(systemPrompt: string): string {
+  return systemPrompt === LEGACY_KOREAN_SYSTEM_PROMPT
+    ? DEFAULT_SYSTEM_PROMPT
+    : systemPrompt;
+}
+
+// Catch AI passthrough failures where the response is non-empty but still mostly
+// source-language text. Proper names can remain in the source script, so this is
+// intentionally ratio-based instead of requiring zero source characters.
+export function validateTranslatedText(
+  translatedText: string,
+  sourceLanguage: string
+): TranslationValidationResult {
+  if (sourceLanguage === "en") return { ok: true };
+
+  const sourceChars = countSourceScriptChars(translatedText, sourceLanguage);
+  if (sourceChars === 0) return { ok: true };
+
+  const letters = countReadableLetters(translatedText);
+  if (letters === 0) return { ok: true };
+
+  const sourceRatio = sourceChars / letters;
+  const maxSourceRatio =
+    sourceLanguage === "zh" ? 0.18 : sourceLanguage === "ja" ? 0.15 : 0.12;
+
+  if (sourceChars >= 80 && sourceRatio > maxSourceRatio) {
+    const scriptName =
+      SOURCE_LANGUAGE_SCRIPT_NAMES[sourceLanguage] ?? sourceLanguage;
+    return {
+      ok: false,
+      message: `AI response appears to still be mostly ${scriptName}. Please retry or adjust the system prompt.`,
+    };
+  }
+
+  return { ok: true };
+}
+
+function countSourceScriptChars(text: string, sourceLanguage: string): number {
+  let count = 0;
+
+  for (const char of text) {
+    const code = char.charCodeAt(0);
+
+    if (sourceLanguage === "ko") {
+      if (
+        (code >= 0xAC00 && code <= 0xD7AF) ||
+        (code >= 0x1100 && code <= 0x11FF)
+      ) {
+        count++;
+      }
+    } else if (sourceLanguage === "ja") {
+      if (
+        (code >= 0x3040 && code <= 0x309F) ||
+        (code >= 0x30A0 && code <= 0x30FF)
+      ) {
+        count++;
+      }
+    } else if (sourceLanguage === "zh") {
+      if (code >= 0x4E00 && code <= 0x9FFF) count++;
+    }
+  }
+
+  return count;
+}
+
+function countReadableLetters(text: string): number {
+  let count = 0;
+
+  for (const char of text) {
+    const code = char.charCodeAt(0);
+    if (
+      (code >= 0x41 && code <= 0x5A) ||
+      (code >= 0x61 && code <= 0x7A) ||
+      (code >= 0x4E00 && code <= 0x9FFF) ||
+      (code >= 0x3040 && code <= 0x30FF) ||
+      (code >= 0xAC00 && code <= 0xD7AF) ||
+      (code >= 0x1100 && code <= 0x11FF)
+    ) {
+      count++;
+    }
+  }
+
+  return count;
+}
 
 // Build the user message that includes the glossary and the text to translate.
 function buildUserMessage(

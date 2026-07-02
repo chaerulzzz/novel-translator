@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { DEFAULT_DEEPSEEK_MODEL, normalizeProviderModel } from "@/lib/ai-models";
-
-const DEFAULT_SYSTEM_PROMPT =
-  "You are a professional novel translator. Translate the following Korean web novel to English. Use a formal, slightly elevated register appropriate for a fantasy noble setting — similar to 19th century literary English. Maintain distinct character voices: blunt characters speak curtly, refined characters speak smoothly. Inner monologue should feel natural and intimate. Do not add, embellish, or reinterpret — only translate and naturalize phrasing. Preserve sentence structure and paragraph breaks from the source where possible. Use the provided glossary for consistent character and term names.";
+import {
+  DEFAULT_SYSTEM_PROMPT,
+  normalizeSystemPrompt,
+} from "@/lib/translator";
 
 // GET /api/settings — get settings, creating defaults if they don't exist
 export async function GET() {
@@ -24,10 +25,18 @@ export async function GET() {
       settings.aiProvider,
       settings.aiModel
     );
-    if (normalizedModel !== settings.aiModel) {
+    const normalizedPrompt = normalizeSystemPrompt(settings.systemPrompt);
+
+    if (
+      normalizedModel !== settings.aiModel ||
+      normalizedPrompt !== settings.systemPrompt
+    ) {
       const migrated = await prisma.settings.update({
         where: { id: "default" },
-        data: { aiModel: normalizedModel },
+        data: {
+          aiModel: normalizedModel,
+          systemPrompt: normalizedPrompt,
+        },
       });
       return NextResponse.json(migrated);
     }

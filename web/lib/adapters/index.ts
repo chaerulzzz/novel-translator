@@ -1,11 +1,17 @@
 import type { SiteAdapter } from "./types";
 import syosetsuAdapter from "./syosetu";
 import kakaopageAdapter from "./kakaopage";
+import hetushuAdapter from "./hetushu";
 import genericAdapter from "./generic";
 
 // All registered site adapters. Add new adapters here.
 // Generic adapter MUST be last — it matches any URL as a fallback.
-const adapters: SiteAdapter[] = [syosetsuAdapter, kakaopageAdapter, genericAdapter];
+const adapters: SiteAdapter[] = [
+  syosetsuAdapter,
+  kakaopageAdapter,
+  hetushuAdapter,
+  genericAdapter,
+];
 
 // Returns the adapter that handles the given URL, or null if unsupported.
 export function getAdapter(url: string): SiteAdapter | null {

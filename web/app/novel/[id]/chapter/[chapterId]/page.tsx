@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import RetranslateButton from "@/components/RetranslateButton";
 import FetchNextChapterButton from "@/components/FetchNextChapterButton";
 import ChapterView from "@/components/ChapterView";
+import ChapterTitleEditor from "@/components/ChapterTitleEditor";
 
 export default async function ChapterPage({
   params,
@@ -51,6 +52,7 @@ export default async function ChapterPage({
         <h1 className="mt-2 text-xl font-semibold text-bright">
           {chapter.title ?? `Chapter ${chapter.chapterId}`}
         </h1>
+        <ChapterTitleEditor chapterId={chapter.id} initialTitle={chapter.title} />
         <div className="flex items-center gap-3 mt-2">
           {chapter.modelUsed && (
             <p className="text-xs text-dim">

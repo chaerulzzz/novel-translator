@@ -5,6 +5,7 @@ import DeleteChapterButton from "@/components/DeleteChapterButton";
 import RetranslateButton from "@/components/RetranslateButton";
 import RetranslateAllButton from "@/components/RetranslateAllButton";
 import { PendingNavigationLink } from "@/components/PendingNavigationLink";
+import ChapterTitleEditor from "@/components/ChapterTitleEditor";
 
 const PAGE_SIZE = 20;
 
@@ -93,6 +94,11 @@ export default async function ChaptersPage({
                 <p className="text-sm font-medium text-bright">
                   {chapter.title ?? `Chapter ${chapter.chapterId}`}
                 </p>
+                <ChapterTitleEditor
+                  chapterId={chapter.id}
+                  initialTitle={chapter.title}
+                  compact
+                />
                 {chapter.translatedAt && (
                   <p className="text-xs text-dim mt-0.5">
                     {new Date(chapter.translatedAt).toLocaleDateString()}

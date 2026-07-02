@@ -7,7 +7,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { normalizeProviderModel } from "@/lib/ai-models";
-import { translate, type TranslationConfig } from "@/lib/translator";
+import {
+  normalizeSystemPrompt,
+  translate,
+  validateTranslatedText,
+  type TranslationConfig,
+} from "@/lib/translator";
 
 function detectLanguage(text: string): string {
   const sample = text.slice(0, 2000);
@@ -121,7 +126,7 @@ export async function POST(request: NextRequest) {
     model: normalizedModel,
     apiKey,
     temperature: settings.temperature,
-    systemPrompt: settings.systemPrompt,
+    systemPrompt: normalizeSystemPrompt(settings.systemPrompt),
   };
 
   let chapterSettled = false;
@@ -163,6 +168,14 @@ export async function POST(request: NextRequest) {
 
     if (!result.translatedText.trim()) {
       throw new Error("AI returned an empty translation. Please retry.");
+    }
+
+    const validation = validateTranslatedText(
+      result.translatedText,
+      sourceLanguage
+    );
+    if (!validation.ok) {
+      throw new Error(validation.message);
     }
 
     if (request.signal.aborted || chapterSettled) {

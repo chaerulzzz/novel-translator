@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { normalizeProviderModel } from "@/lib/ai-models";
 import {
+  normalizeSystemPrompt,
   translate,
+  validateTranslatedText,
   type GlossaryEntry as TranslationGlossaryEntry,
   type TranslationConfig,
 } from "@/lib/translator";
@@ -251,7 +253,7 @@ async function loadTranslationConfig(): Promise<TranslationConfig> {
     model: normalizeProviderModel(provider, settings.aiModel),
     apiKey,
     temperature: settings.temperature,
-    systemPrompt: settings.systemPrompt,
+    systemPrompt: normalizeSystemPrompt(settings.systemPrompt),
   };
 }
 
@@ -277,6 +279,13 @@ async function translateChapterText(
 
   for (const chunk of chunks) {
     const result = await translate(chunk, sourceLanguage, [], config);
+    const validation = validateTranslatedText(
+      result.translatedText,
+      sourceLanguage
+    );
+    if (!validation.ok) {
+      throw new Error(validation.message);
+    }
     translatedChunks.push(result.translatedText.trim());
     if (result.glossarySuggestions.length > 0) {
       glossarySuggestions.push(...result.glossarySuggestions);
